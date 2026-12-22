@@ -3,6 +3,7 @@ package com.pwojtowicz.buybuddies.auth
 import android.content.Context
 import android.util.Log
 import androidx.core.content.edit
+import com.pwojtowicz.buybuddies.data.dao.GroceryListDao
 import com.pwojtowicz.buybuddies.data.dao.UserDao
 import com.pwojtowicz.buybuddies.data.entity.User
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -12,7 +13,8 @@ import javax.inject.Singleton
 @Singleton
 class GuestModeManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val userDao: UserDao
+    private val userDao: UserDao,
+    private val groceryListDao: GroceryListDao
 ) {
     private val prefs = context.getSharedPreferences("auth_prefs", Context.MODE_PRIVATE)
 
@@ -59,6 +61,7 @@ class GuestModeManager @Inject constructor(
     suspend fun clearGuestMode() {
         val guestId = prefs.getString(GUEST_USER_ID_KEY, null)
         if (guestId != null) {
+            groceryListDao.deleteAllByOwnerId(guestId)
             userDao.getById(guestId)?.let { userDao.delete(it) }
         }
         prefs.edit {

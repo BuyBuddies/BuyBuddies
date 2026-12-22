@@ -16,13 +16,6 @@ import java.util.UUID
             childColumns = ["homeId"],
             onDelete = ForeignKey.SET_NULL,
             deferred = true
-        ),
-        ForeignKey(
-            entity = User::class,
-            parentColumns = ["id"],
-            childColumns = ["ownerId"],
-            onDelete = ForeignKey.CASCADE,
-            deferred = true
         )
     ],
     indices = [
@@ -33,6 +26,7 @@ import java.util.UUID
 data class GroceryList(
     @PrimaryKey
     override val id: String = UUID.randomUUID().toString(),
+    /** Firebase UID of a signed-in owner, or the local user id of a guest. */
     val ownerId: String? = null,
     val homeId: String? = null,
     val name: String = "",

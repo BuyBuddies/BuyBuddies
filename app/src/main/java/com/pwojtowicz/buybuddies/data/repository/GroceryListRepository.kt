@@ -5,6 +5,7 @@ import com.pwojtowicz.buybuddies.auth.AuthorizationClient
 import com.pwojtowicz.buybuddies.auth.GuestModeManager
 import com.pwojtowicz.buybuddies.data.api.GroceryListApiService
 import com.pwojtowicz.buybuddies.data.dao.GroceryListDao
+import com.pwojtowicz.buybuddies.data.dao.GroceryListItemDao
 import com.pwojtowicz.buybuddies.data.dto.GroceryListDTO
 import com.pwojtowicz.buybuddies.data.entity.GroceryList
 import com.pwojtowicz.buybuddies.data.entity.GroceryListStatus
@@ -19,6 +20,7 @@ class GroceryListRepository @Inject constructor(
     private val authClient: AuthorizationClient,
     private val groceryListApiService: GroceryListApiService,
     private val groceryListDao: GroceryListDao,
+    private val groceryListItemDao: GroceryListItemDao,
     private val guestModeManager: GuestModeManager
 ) {
     companion object {
@@ -221,8 +223,8 @@ class GroceryListRepository @Inject constructor(
                     updatedAt = guestList.updatedAt.toIsoString()
                 )
                 val createdList = groceryListApiService.createGroceryList(dto)
-                groceryListDao.delete(guestList)
-                groceryListDao.insert(
+                moveToAccount(
+                    guestList,
                     guestList.copy(
                         id = createdList.id,
                         ownerId = authenticatedUserId,
@@ -235,6 +237,14 @@ class GroceryListRepository @Inject constructor(
             }
         }
         Log.i(TAG, "Migration complete")
+    }
+
+    private suspend fun moveToAccount(guestList: GroceryList, accountList: GroceryList) {
+        val items = groceryListItemDao.getByListId(guestList.id).first()
+        groceryListDao.delete(guestList)
+        groceryListDao.insert(accountList)
+        // Still marked as local only, so the next sync creates them on the server
+        groceryListItemDao.insertAll(items.map { it.copy(listId = accountList.id) })
     }
 
     private suspend fun validateGroceryList(groceryList: GroceryList): Throwable? = when {

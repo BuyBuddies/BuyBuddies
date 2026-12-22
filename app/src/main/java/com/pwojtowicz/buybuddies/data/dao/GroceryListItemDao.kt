@@ -3,6 +3,7 @@ package com.pwojtowicz.buybuddies.data.dao
 import androidx.room.*
 import com.pwojtowicz.buybuddies.data.entity.GroceryListItem
 import com.pwojtowicz.buybuddies.data.entity.GroceryListProgress
+import com.pwojtowicz.buybuddies.data.enums.SyncStatus
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -37,7 +38,7 @@ interface GroceryListItemDao {
     suspend fun insertAll(items: List<GroceryListItem>)
 
     @Update
-    suspend fun update(groceryListItem: GroceryListItem)
+    suspend fun update(groceryListItem: GroceryListItem): Int
 
     @Delete
     suspend fun delete(groceryListItem: GroceryListItem)
@@ -48,9 +49,44 @@ interface GroceryListItemDao {
     @Query("DELETE FROM grocery_items")
     suspend fun deleteAll()
 
+    @Query("SELECT * FROM grocery_items WHERE id = :id")
+    suspend fun findById(id: String): GroceryListItem?
+
+    @Query("SELECT * FROM grocery_items WHERE listId = :listId AND syncStatus != 'SYNCED'")
+    suspend fun getUnsynced(listId: String): List<GroceryListItem>
+
+    @Query("SELECT DISTINCT listId FROM grocery_items WHERE syncStatus != 'SYNCED'")
+    suspend fun getListIdsWithUnsyncedItems(): List<String>
+
+    @Query("DELETE FROM grocery_items WHERE listId = :listId AND syncStatus = 'SYNCED'")
+    suspend fun deleteSynced(listId: String)
+
+    /** Does nothing if the item was edited again after [updatedAt]. */
+    @Query("UPDATE grocery_items SET syncStatus = 'SYNCED', syncedAt = :syncedAt WHERE id = :id AND updatedAt = :updatedAt")
+    suspend fun markSynced(id: String, updatedAt: Long, syncedAt: Long = System.currentTimeMillis())
+
+    /** Gives an item created on this device its server id, keeping edits made since [pushed] was sent. */
+    @Transaction
+    suspend fun adoptServerId(pushed: GroceryListItem, serverId: String) {
+        val current = findById(pushed.id) ?: return
+        val isUnchanged = current.updatedAt == pushed.updatedAt
+        delete(current)
+        insert(
+            current.copy(
+                id = serverId,
+                syncStatus = if (isUnchanged) SyncStatus.SYNCED else SyncStatus.PENDING,
+                syncedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    /** Replaces synced items with the server's. Items with unsent changes stay as they are. */
     @Transaction
     suspend fun syncItems(listId: String, items: List<GroceryListItem>) {
-        deleteByListId(listId)
-        insertAll(items)
+        deleteSynced(listId)
+        val unsynced = getUnsynced(listId)
+        val ids = unsynced.map { it.id }.toSet()
+        val names = unsynced.map { it.name }.toSet()
+        insertAll(items.filter { it.id !in ids && it.name !in names })
     }
 }

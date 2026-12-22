@@ -14,6 +14,7 @@ import com.pwojtowicz.buybuddies.data.enums.PurchaseStatus
 import com.pwojtowicz.buybuddies.data.repository.GroceryListItemRepository
 import com.pwojtowicz.buybuddies.data.repository.GroceryListRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 @HiltViewModel
@@ -52,10 +54,17 @@ class GroceryViewModel @Inject constructor(
    /** Outcome of an action the user just took, shown once. */
    val messages: Flow<String> = _messages.receiveAsFlow()
 
+   private var itemsJob: Job? = null
+
    fun setActiveGroceryListId(listId: String?) {
       _activeGroceryListId.value = listId
+      itemsJob?.cancel()
       if (listId != null) {
-         fetchGroceryListItems(listId)
+         itemsJob = viewModelScope.launch {
+            groceryListItemRepository.getAllGroceryItemsByListId(listId)
+               .collect { items -> _groceryListItems.value = items }
+         }
+         refreshGroceryListItems(listId)
       } else {
          _groceryListItems.value = emptyList()
       }
@@ -80,9 +89,6 @@ class GroceryViewModel @Inject constructor(
                purchaseStatus = status,
             )
             groceryListItemRepository.createGroceryListItem(newGroceryListItem)
-
-            fetchGroceryListItems(listId)
-
          } catch (e: Exception) {
             Log.e(TAG, "Error creating grocery item", e)
             _messages.send(
@@ -100,19 +106,18 @@ class GroceryViewModel @Inject constructor(
       }
    }
 
-   private fun fetchGroceryListItems(listId: String) {
+   private fun refreshGroceryListItems(listId: String) {
       viewModelScope.launch {
          try {
             _loading.value = true
             groceryListItemRepository.fetchGroceryItemsByListId(listId)
-            groceryListItemRepository.getAllGroceryItemsByListId(listId)
-               .collect { items ->
-                  _groceryListItems.value = items
-               }
+         } catch (e: IOException) {
+            // The stored items stay on screen, and the offline banner explains the rest
+            Log.w(TAG, "Server not reachable, showing stored items", e)
          } catch (e: Exception) {
             Log.e(TAG, "Error fetching grocery items", e)
-            _groceryListItems.value = emptyList()
             _error.value = "Failed to load items"
+            _messages.send("Couldn't refresh this list")
          } finally {
             _loading.value = false
          }
@@ -139,10 +144,6 @@ class GroceryViewModel @Inject constructor(
          try {
             _loading.value = true
             groceryListItemRepository.deleteGroceryItem(groceryListItem)
-
-             _activeGroceryListId.value?.let { listId ->
-                 fetchGroceryListItems(listId)
-             }
          } catch (e: Exception) {
             Log.e(TAG, "Error deleting grocery item", e)
             _messages.send("Couldn't delete ${groceryListItem.name}")
