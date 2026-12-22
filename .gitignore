@@ -55,6 +55,6 @@ lint/reports/
 !/.idea/codeStyles/Project.xml
 !/.idea/codeStyles/codeStyleConfig.xml
 /app/google-services.json
-/gradle/
 /.gradle/
 /.idea/
+/build/

@@ -1,5 +1,7 @@
 package com.pwojtowicz.buybuddies.ui.theme
 
+import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -7,7 +9,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import com.google.accompanist.systemuicontroller.rememberSystemUiController
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 // background is the teal canvas behind headers and bars; surface is the sheet that holds content.
 // surfaceTint equals surface so raised components keep the surface colour.
@@ -67,16 +70,18 @@ fun BuyBuddiesTheme(
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorPalette else LightColorPalette
-    val systemUiController = rememberSystemUiController()
+    val view = LocalView.current
 
     SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
         // The app draws behind both bars: the top is always teal, the bottom is the surface colour
-        systemUiController.setStatusBarColor(Color.Transparent, darkIcons = false)
-        systemUiController.setNavigationBarColor(
-            Color.Transparent,
-            darkIcons = !darkTheme,
-            navigationBarContrastEnforced = false
-        )
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = !darkTheme
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
     }
 
     MaterialTheme(
