@@ -5,7 +5,7 @@ import com.pwojtowicz.buybuddies.BuildConfig
 import com.pwojtowicz.buybuddies.auth.AuthorizationClient
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.auth.api.identity.SignInClient
-import com.pwojtowicz.buybuddies.auth.GuestModeManager
+import com.google.firebase.auth.FirebaseAuth
 import com.pwojtowicz.buybuddies.auth.TokenInterceptor
 import com.pwojtowicz.buybuddies.data.api.AuthApiService
 import com.pwojtowicz.buybuddies.data.api.GroceryListApiService
@@ -41,17 +41,20 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideLoggingInterceptor() = HttpLoggingInterceptor().apply {
-        level = HttpLoggingInterceptor.Level.BASIC
+        // Request URLs can contain member emails, so release builds must not log them
+        level = if (BuildConfig.DEBUG) {
+            HttpLoggingInterceptor.Level.BASIC
+        } else {
+            HttpLoggingInterceptor.Level.NONE
+        }
     }
 
     @Provides
     @Singleton
     fun provideTokenInterceptor(
-        authClient: AuthorizationClient,
-        guestModeManager: GuestModeManager
+        authClient: AuthorizationClient
     ): TokenInterceptor = TokenInterceptor(
-        authClient = authClient,
-        guestModeManager = guestModeManager
+        authClient = authClient
     )
 
     @Provides
@@ -91,7 +94,8 @@ object NetworkModule {
         @ApplicationContext context: Context
     ): AuthorizationClient = AuthorizationClient(
         context = context,
-        oneTapClient = Identity.getSignInClient(context)
+        oneTapClient = Identity.getSignInClient(context),
+        auth = FirebaseAuth.getInstance()
     )
 
     @Provides

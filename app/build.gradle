@@ -11,6 +11,8 @@ def localPropsFile = rootProject.file('local.properties')
 if (localPropsFile.exists()) {
     localPropsFile.withInputStream { localProps.load(it) }
 }
+// .invalid never resolves (RFC 2606), so a missing setting cannot send tokens to someone else's server
+def prodBaseUrl = localProps.getProperty('BASE_URL_PROD', 'https://base-url-prod-not-set.invalid/')
 
 android {
     namespace 'com.pwojtowicz.buybuddies'
@@ -36,7 +38,7 @@ android {
         }
         prod {
             dimension "environment"
-            buildConfigField "String", "BASE_URL", "\"${localProps.getProperty('BASE_URL_PROD', 'https://your-production-api.com/')}\""
+            buildConfigField "String", "BASE_URL", "\"${prodBaseUrl}\""
         }
     }
 
@@ -61,9 +63,20 @@ android {
     composeOptions {
         kotlinCompilerExtensionVersion '1.5.1'
     }
+    testOptions {
+        unitTests.includeAndroidResources = true
+    }
     packaging {
         resources {
             excludes += '/META-INF/{AL2.0,LGPL2.1}'
+        }
+    }
+}
+
+tasks.matching { it.name ==~ /preProd.*Build/ }.configureEach {
+    doFirst {
+        if (!prodBaseUrl.startsWith('https://') || prodBaseUrl.contains('.invalid')) {
+            throw new GradleException('Set BASE_URL_PROD to an https:// URL in local.properties to build the prod flavor.')
         }
     }
 }
@@ -75,7 +88,7 @@ dependencies {
     def hiltVersion       = '2.50'
     def hiltAndroidXVersion = '1.1.0'
     def roomVersion       = '2.6.1'
-    def retrofitVersion   = '2.9.0'
+    def retrofitVersion   = '2.11.0'
     def firebaseBomVersion = '33.7.0'
     def composeBomVersion = '2024.06.00'
 
@@ -122,7 +135,7 @@ dependencies {
     // Networking
     implementation "com.squareup.retrofit2:retrofit:$retrofitVersion"
     implementation "com.squareup.retrofit2:converter-gson:$retrofitVersion"
-    implementation 'com.squareup.okhttp3:logging-interceptor:4.11.0'
+    implementation 'com.squareup.okhttp3:logging-interceptor:4.12.0'
 
     // Image loading
     implementation 'io.coil-kt:coil-compose:2.4.0'
@@ -136,6 +149,11 @@ dependencies {
 
     // Testing
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.11.1'
+    testImplementation 'androidx.test:core-ktx:1.5.0'
+    testImplementation 'io.mockk:mockk:1.13.8'
+    testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3'
+    testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
     androidTestImplementation 'androidx.test.ext:junit:1.1.5'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'
     androidTestImplementation platform("androidx.compose:compose-bom:$composeBomVersion")

@@ -1,19 +1,21 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Only what a guest needs to get their lists back on a new phone. Everything else stays out,
+   because Firebase keeps the sign-in token in a preferences file whose name cannot be excluded
+   reliably (it ends in a per-app key, and rules do not support wildcards).
+   Used from Android 12; keep in step with backup_rules.xml.
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <include domain="database" path="buybuddies_database" />
+        <include domain="database" path="buybuddies_database-wal" />
+        <include domain="database" path="buybuddies_database-shm" />
+        <include domain="sharedpref" path="auth_prefs.xml" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <include domain="database" path="buybuddies_database" />
+        <include domain="database" path="buybuddies_database-wal" />
+        <include domain="database" path="buybuddies_database-shm" />
+        <include domain="sharedpref" path="auth_prefs.xml" />
     </device-transfer>
-    -->
 </data-extraction-rules>
