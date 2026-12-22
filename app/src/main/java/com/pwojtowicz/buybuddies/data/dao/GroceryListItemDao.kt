@@ -55,8 +55,8 @@ interface GroceryListItemDao {
     @Query("SELECT * FROM grocery_items WHERE listId = :listId AND syncStatus != 'SYNCED'")
     suspend fun getUnsynced(listId: String): List<GroceryListItem>
 
-    @Query("SELECT DISTINCT listId FROM grocery_items WHERE syncStatus != 'SYNCED'")
-    suspend fun getListIdsWithUnsyncedItems(): List<String>
+    @Query("SELECT EXISTS(SELECT 1 FROM grocery_items WHERE syncStatus != 'SYNCED')")
+    suspend fun hasUnsyncedItems(): Boolean
 
     @Query("DELETE FROM grocery_items WHERE listId = :listId AND syncStatus = 'SYNCED'")
     suspend fun deleteSynced(listId: String)
@@ -65,10 +65,13 @@ interface GroceryListItemDao {
     @Query("UPDATE grocery_items SET syncStatus = 'SYNCED', syncedAt = :syncedAt WHERE id = :id AND updatedAt = :updatedAt")
     suspend fun markSynced(id: String, updatedAt: Long, syncedAt: Long = System.currentTimeMillis())
 
-    /** Gives an item created on this device its server id, keeping edits made since [pushed] was sent. */
+    /**
+     * Gives an item created on this device its server id, keeping edits made since [pushed] was sent.
+     * Returns false if the item was deleted in the meantime.
+     */
     @Transaction
-    suspend fun adoptServerId(pushed: GroceryListItem, serverId: String) {
-        val current = findById(pushed.id) ?: return
+    suspend fun adoptServerId(pushed: GroceryListItem, serverId: String): Boolean {
+        val current = findById(pushed.id) ?: return false
         val isUnchanged = current.updatedAt == pushed.updatedAt
         delete(current)
         insert(
@@ -78,6 +81,7 @@ interface GroceryListItemDao {
                 syncedAt = System.currentTimeMillis()
             )
         )
+        return true
     }
 
     /** Replaces synced items with the server's. Items with unsent changes stay as they are. */

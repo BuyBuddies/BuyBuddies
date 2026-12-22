@@ -5,28 +5,39 @@ import com.pwojtowicz.buybuddies.auth.AuthorizationClient
 import com.pwojtowicz.buybuddies.auth.GuestModeManager
 import com.pwojtowicz.buybuddies.data.api.GroceryListApiService
 import com.pwojtowicz.buybuddies.data.dao.GroceryListDao
-import com.pwojtowicz.buybuddies.data.dao.GroceryListItemDao
 import com.pwojtowicz.buybuddies.data.dto.GroceryListDTO
 import com.pwojtowicz.buybuddies.data.entity.GroceryList
 import com.pwojtowicz.buybuddies.data.entity.GroceryListStatus
+import com.pwojtowicz.buybuddies.data.enums.SyncStatus
+import com.pwojtowicz.buybuddies.data.network.isRefusal
+import com.pwojtowicz.buybuddies.data.network.sync.DataSyncManager
+import com.pwojtowicz.buybuddies.data.network.sync.SyncLock
 import com.pwojtowicz.buybuddies.utility.toEpochMillis
 import com.pwojtowicz.buybuddies.utility.toIsoString
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import retrofit2.HttpException
+import java.io.IOException
 import javax.inject.Inject
 
+/**
+ * Changes are saved on this device first and then sent. If the server can't be reached,
+ * they are sent by [DataSyncManager] once there is a connection.
+ */
 class GroceryListRepository @Inject constructor(
     private val authClient: AuthorizationClient,
     private val groceryListApiService: GroceryListApiService,
     private val groceryListDao: GroceryListDao,
-    private val groceryListItemDao: GroceryListItemDao,
-    private val guestModeManager: GuestModeManager
+    private val guestModeManager: GuestModeManager,
+    private val dataSyncManager: DataSyncManager,
+    private val syncLock: SyncLock
 ) {
     companion object {
         private const val TAG = "GroceryListRepository"
     }
 
+    /** Sends unsent changes, then loads the server's lists. Guests only have local lists. */
     suspend fun fetchUserLists() {
         Log.i(TAG, "Fetching user's grocery lists")
 
@@ -37,70 +48,103 @@ class GroceryListRepository @Inject constructor(
 
         try {
             val ownerId = authClient.getSignedInUser()?.firebaseUid ?: return
-            val remoteLists = groceryListApiService.getMyLists()
-            Log.d(TAG, "Received ${remoteLists.size} lists from remote")
+            syncLock.withLock {
+                groceryListDao.getUnsynced(ownerId).forEach { pushUnsynced(it) }
 
-            val entities = remoteLists.map { dto ->
-                GroceryList(
-                    id = dto.id,
-                    name = dto.name.trimQuotes(),
-                    description = dto.description,
-                    ownerId = dto.ownerId,
-                    listStatus = GroceryListStatus.entries.firstOrNull { it.name == dto.status }
-                        ?: GroceryListStatus.ACTIVE,
-                    updatedAt = dto.updatedAt.toEpochMillis(),
-                    createdAt = dto.createdAt.toEpochMillis(),
-                    syncStatus = com.pwojtowicz.buybuddies.data.enums.SyncStatus.SYNCED,
-                    syncedAt = System.currentTimeMillis()
-                )
+                val remoteLists = groceryListApiService.getMyLists()
+                groceryListDao.syncLists(ownerId, remoteLists.map { it.toEntity() })
+                Log.i(TAG, "Synced ${remoteLists.size} lists to local DB")
             }
-
-            groceryListDao.syncLists(ownerId, entities)
-            Log.i(TAG, "Synced ${entities.size} lists to local DB")
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching grocery lists", e)
             throw handleApiError(e)
         }
     }
 
+    /** Skips a list that the server rejects, so that it can't block the others. */
+    private suspend fun pushUnsynced(list: GroceryList) {
+        try {
+            push(list)
+        } catch (e: HttpException) {
+            Log.e(TAG, "Server rejected list ${list.id}", e)
+            // The server's version replaces a refused rename or delete with the next refresh
+            if (e.isRefusal() && list.remoteId != null) groceryListDao.markSynced(list.id, list.updatedAt)
+        }
+    }
+
+    private suspend fun push(list: GroceryList) {
+        when {
+            list.isDeleted() -> pushDelete(list)
+            list.remoteId == null -> pushCreate(list)
+            else -> {
+                groceryListApiService.updateListName(list.remoteId, list.name)
+                groceryListDao.markSynced(list.id, list.updatedAt)
+            }
+        }
+    }
+
+    private suspend fun pushCreate(list: GroceryList) {
+        // The server may have the list already, if only its answer got lost
+        val knownIds = groceryListDao.getAllWithRemoteId().map { it.remoteId }.toSet()
+        val existing = groceryListApiService.getMyLists().find {
+            it.id !in knownIds && it.ownerId == list.ownerId && it.name.trimQuotes() == list.name
+        }
+        // Stopping between the two steps would create the list twice
+        withContext(NonCancellable) {
+            val remoteId = existing?.id ?: groceryListApiService.createGroceryList(list.toDto(id = "")).id
+            groceryListDao.setRemoteId(list.id, remoteId, list.updatedAt)
+        }
+    }
+
+    private suspend fun pushDelete(list: GroceryList) {
+        if (list.remoteId != null) {
+            val response = groceryListApiService.deleteGroceryList(list.remoteId)
+            // 404 means that it is already gone
+            if (!response.isSuccessful && response.code() != 404) throw HttpException(response)
+        }
+        groceryListDao.deleteById(list.id)
+    }
+
+    /** Sends a change that was just saved. A change that can't be sent now stays unsent until the next sync. */
+    private suspend fun sendNow(listId: String) {
+        try {
+            syncLock.withLock {
+                groceryListDao.getById(listId)?.takeUnless { it.isSynced() }?.let { push(it) }
+            }
+        } catch (e: IOException) {
+            Log.w(TAG, "Server not reachable, list $listId will be sent later", e)
+            dataSyncManager.requestImmediateSync()
+        } catch (e: HttpException) {
+            if (e.isRefusal()) throw e
+            Log.w(TAG, "Server can't take list $listId now, it will be sent later", e)
+            dataSyncManager.requestImmediateSync()
+        }
+    }
+
+    /** Only saves the list, so that it can be opened at once. Follow up with [sendNewList]. */
     suspend fun createGroceryList(groceryList: GroceryList): String {
         Log.i(TAG, "Creating new grocery list")
 
+        val ownerId = if (guestModeManager.isGuestMode()) guestModeManager.getGuestUserId() else groceryList.ownerId
+        val list = groceryList.copy(ownerId = ownerId, syncStatus = SyncStatus.LOCAL_ONLY)
+        validateGroceryList(list)?.let { throw it }
+        groceryListDao.insert(list)
+        return list.id
+    }
+
+    suspend fun sendNewList(listId: String) {
+        if (guestModeManager.isGuestMode()) return
         try {
-            validateGroceryList(groceryList)?.let { throw it }
-
-            if (guestModeManager.isGuestMode()) {
-                Log.d(TAG, "Guest mode: Creating list locally only")
-                val guestUserId = guestModeManager.getGuestUserId()
-                val localList = groceryList.copy(ownerId = guestUserId)
-                groceryListDao.insert(localList)
-                return localList.id
-            }
-
-            val dto = GroceryListDTO(
-                name = groceryList.name,
-                description = groceryList.description,
-                ownerId = groceryList.ownerId,
-                homeId = groceryList.homeId,
-                status = groceryList.listStatus.name,
-                createdAt = groceryList.createdAt.toIsoString(),
-                updatedAt = groceryList.updatedAt.toIsoString()
-            )
-
-            val createdList = groceryListApiService.createGroceryList(dto)
-            Log.d(TAG, "Created list on remote with ID: ${createdList.id}")
-
-            val synced = groceryList.copy(
-                id = createdList.id,
-                syncStatus = com.pwojtowicz.buybuddies.data.enums.SyncStatus.SYNCED,
-                syncedAt = System.currentTimeMillis()
-            )
-            groceryListDao.insert(synced)
-            return synced.id
+            sendNow(listId)
         } catch (e: Exception) {
-            Log.e(TAG, "Error creating grocery list", e)
+            Log.e(TAG, "Error sending new list", e)
             throw handleApiError(e)
         }
+    }
+
+    suspend fun hasUnsentLists(): Boolean {
+        val ownerId = authClient.getSignedInUser()?.firebaseUid ?: return false
+        return groceryListDao.getUnsynced(ownerId).isNotEmpty()
     }
 
     suspend fun addMember(listId: String, listName: String, email: String) {
@@ -110,8 +154,7 @@ class GroceryListRepository @Inject constructor(
         try {
             val currentList = groceryListDao.getById(listId)
                 ?: throw IllegalStateException("List not found")
-            val listDto = currentList.toDto(authClient.getSignedInUser()?.firebaseUid)
-            groceryListApiService.addMemberByEmail(listDto, email)
+            groceryListApiService.addMemberByEmail(currentList.toDto(id = remoteIdOf(listId)), email)
             Log.d(TAG, "Successfully added member on remote")
         } catch (e: Exception) {
             Log.e(TAG, "Error adding member to list", e)
@@ -123,20 +166,31 @@ class GroceryListRepository @Inject constructor(
         Log.i(TAG, "Updating list name for $listId")
         if (newName.isBlank()) throw IllegalArgumentException("List name cannot be empty")
 
-        try {
-            if (guestModeManager.isGuestMode()) {
-                groceryListDao.getById(listId)?.let {
-                    groceryListDao.update(it.copy(name = newName, updatedAt = System.currentTimeMillis()))
-                } ?: throw IllegalStateException("List not found")
-                return
-            }
+        val stored = groceryListDao.changeLocally(listId) { it.copy(name = newName) }
+            ?: throw IllegalStateException("List not found")
+        sendChange(stored)
+    }
 
-            groceryListApiService.updateListName(listId, newName)
-            groceryListDao.getById(listId)?.let {
-                groceryListDao.update(it.copy(name = newName, updatedAt = System.currentTimeMillis()))
-            }
+    suspend fun deleteGroceryList(listId: String) {
+        Log.i(TAG, "Deleting grocery list: $listId")
+        if (guestModeManager.isGuestMode()) {
+            groceryListDao.deleteById(listId)
+            return
+        }
+        // Hidden right away, and removed once the server has deleted it
+        val stored = groceryListDao.changeLocally(listId) { it.copy(deletedAt = System.currentTimeMillis()) } ?: return
+        sendChange(stored)
+    }
+
+    /** Goes back to [stored], the list before the change, if the server refuses it. */
+    private suspend fun sendChange(stored: GroceryList) {
+        if (guestModeManager.isGuestMode()) return
+
+        try {
+            sendNow(stored.id)
         } catch (e: Exception) {
-            Log.e(TAG, "Error updating list name", e)
+            Log.e(TAG, "Error sending change of list ${stored.id}", e)
+            if (e is HttpException && stored.remoteId != null) groceryListDao.update(stored)
             throw handleApiError(e)
         }
     }
@@ -147,7 +201,7 @@ class GroceryListRepository @Inject constructor(
             return listOf(guestModeManager.getCurrentGuestUserId() ?: "")
         }
         return try {
-            groceryListApiService.getListMembers(listId)
+            groceryListApiService.getListMembers(remoteIdOf(listId))
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching list members", e)
             throw handleApiError(e)
@@ -159,7 +213,7 @@ class GroceryListRepository @Inject constructor(
         if (guestModeManager.isGuestMode()) throw IllegalStateException("Member management not available in guest mode")
 
         try {
-            groceryListApiService.removeMemberByEmail(listId, email)
+            groceryListApiService.removeMemberByEmail(remoteIdOf(listId), email)
             Log.d(TAG, "Successfully removed member on remote")
         } catch (e: Exception) {
             Log.e(TAG, "Error removing member from list", e)
@@ -167,26 +221,8 @@ class GroceryListRepository @Inject constructor(
         }
     }
 
-    suspend fun deleteGroceryList(listId: String) {
-        Log.i(TAG, "Deleting grocery list: $listId")
-        try {
-            if (guestModeManager.isGuestMode()) {
-                groceryListDao.deleteById(listId)
-                return
-            }
-            groceryListApiService.deleteGroceryList(listId)
-            groceryListDao.deleteById(listId)
-            fetchUserLists()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error deleting grocery list", e)
-            throw handleApiError(e)
-        }
-    }
-
-    suspend fun getListNameById(groceryListId: String): String {
-        return groceryListDao.getListNameById(groceryListId)
-            ?: throw RuntimeException("Grocery list $groceryListId not found")
-    }
+    /** Null if the list was deleted. */
+    fun observeListName(groceryListId: String): Flow<String?> = groceryListDao.observeName(groceryListId)
 
     suspend fun changeStatus(groceryListId: String, status: GroceryListStatus) {
         groceryListDao.getById(groceryListId)?.let {
@@ -204,48 +240,16 @@ class GroceryListRepository @Inject constructor(
         return groceryListDao.getListsForUser(effectiveUserId)
     }
 
+    /** Hands the guest's lists over to the account. The next sync creates them on the server. */
     suspend fun migrateGuestDataToAuthenticatedUser(authenticatedUserId: String) {
         val guestUserId = guestModeManager.getCurrentGuestUserId() ?: return
         Log.i(TAG, "Migrating guest lists to signed-in user")
-
-        val guestLists = groceryListDao.getByOwnerId(guestUserId).first()
-        if (guestLists.isEmpty()) return
-
-        guestLists.forEach { guestList ->
-            try {
-                val dto = GroceryListDTO(
-                    name = guestList.name,
-                    description = guestList.description,
-                    ownerId = authenticatedUserId,
-                    homeId = guestList.homeId,
-                    status = guestList.listStatus.name,
-                    createdAt = guestList.createdAt.toIsoString(),
-                    updatedAt = guestList.updatedAt.toIsoString()
-                )
-                val createdList = groceryListApiService.createGroceryList(dto)
-                moveToAccount(
-                    guestList,
-                    guestList.copy(
-                        id = createdList.id,
-                        ownerId = authenticatedUserId,
-                        syncStatus = com.pwojtowicz.buybuddies.data.enums.SyncStatus.SYNCED
-                    )
-                )
-                Log.d(TAG, "Migrated list ${createdList.id}")
-            } catch (e: Exception) {
-                Log.e(TAG, "Error migrating list ${guestList.id}", e)
-            }
-        }
-        Log.i(TAG, "Migration complete")
+        groceryListDao.changeOwner(guestUserId, authenticatedUserId)
     }
 
-    private suspend fun moveToAccount(guestList: GroceryList, accountList: GroceryList) {
-        val items = groceryListItemDao.getByListId(guestList.id).first()
-        groceryListDao.delete(guestList)
-        groceryListDao.insert(accountList)
-        // Still marked as local only, so the next sync creates them on the server
-        groceryListItemDao.insertAll(items.map { it.copy(listId = accountList.id) })
-    }
+    /** Members only exist on the server, so a list that isn't there yet can't have any. */
+    private suspend fun remoteIdOf(listId: String): String =
+        groceryListDao.getById(listId)?.remoteId ?: throw IOException("List $listId is not on the server yet")
 
     private suspend fun validateGroceryList(groceryList: GroceryList): Throwable? = when {
         groceryList.name.isBlank() -> IllegalArgumentException("List name cannot be empty")
@@ -254,11 +258,24 @@ class GroceryListRepository @Inject constructor(
         else -> null
     }
 
-    private fun GroceryList.toDto(overrideOwnerId: String?): GroceryListDTO = GroceryListDTO(
+    private fun GroceryListDTO.toEntity() = GroceryList(
+        id = id,
+        remoteId = id,
+        name = name.trimQuotes(),
+        description = description,
+        ownerId = ownerId,
+        listStatus = GroceryListStatus.entries.firstOrNull { it.name == status } ?: GroceryListStatus.ACTIVE,
+        updatedAt = updatedAt.toEpochMillis(),
+        createdAt = createdAt.toEpochMillis(),
+        syncStatus = SyncStatus.SYNCED,
+        syncedAt = System.currentTimeMillis()
+    )
+
+    private fun GroceryList.toDto(id: String): GroceryListDTO = GroceryListDTO(
         id = id,
         name = name,
         description = description,
-        ownerId = overrideOwnerId ?: ownerId,
+        ownerId = ownerId,
         homeId = homeId,
         status = listStatus.name,
         createdAt = createdAt.toIsoString(),

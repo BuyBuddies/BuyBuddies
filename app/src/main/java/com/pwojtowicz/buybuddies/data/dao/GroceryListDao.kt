@@ -9,6 +9,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import com.pwojtowicz.buybuddies.data.entity.GroceryList
+import com.pwojtowicz.buybuddies.data.enums.SyncStatus
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -85,18 +86,87 @@ interface GroceryListDao {
     @Upsert
     suspend fun upsertAll(groceryLists: List<GroceryList>)
 
-    @Query("SELECT id FROM grocery_lists WHERE ownerId = :ownerId")
-    suspend fun getIdsByOwnerId(ownerId: String): List<String>
+    @Query("SELECT * FROM grocery_lists WHERE ownerId = :ownerId")
+    suspend fun getAllByOwnerId(ownerId: String): List<GroceryList>
 
-    /** Updates lists in place. Deleting and inserting them again would delete their items too. */
+    /** Lists the server knows, including those deleted here but not there yet. */
+    @Query("SELECT * FROM grocery_lists WHERE remoteId IS NOT NULL")
+    suspend fun getAllWithRemoteId(): List<GroceryList>
+
+    /** Deletions first, so that a new list can take the name of a deleted one. */
+    @Query("""
+        SELECT * FROM grocery_lists
+        WHERE ownerId = :ownerId AND syncStatus != 'SYNCED'
+        ORDER BY deletedAt IS NULL, createdAt
+    """)
+    suspend fun getUnsynced(ownerId: String): List<GroceryList>
+
+    /** Does nothing if the list was changed again after [updatedAt]. */
+    @Query("""
+        UPDATE grocery_lists SET syncStatus = 'SYNCED', syncedAt = :syncedAt, deletedAt = NULL
+        WHERE id = :id AND updatedAt = :updatedAt
+    """)
+    suspend fun markSynced(id: String, updatedAt: Long, syncedAt: Long = System.currentTimeMillis())
+
+    /** The list still has to be sent if it was changed after [sentUpdatedAt]. */
+    @Query("""
+        UPDATE grocery_lists
+        SET remoteId = :remoteId,
+            syncStatus = CASE WHEN updatedAt = :sentUpdatedAt THEN 'SYNCED' ELSE 'PENDING' END,
+            syncedAt = :syncedAt
+        WHERE id = :id
+    """)
+    suspend fun setRemoteId(
+        id: String,
+        remoteId: String,
+        sentUpdatedAt: Long,
+        syncedAt: Long = System.currentTimeMillis()
+    )
+
+    /**
+     * Applies a change made on this device and marks it as unsent. Returns the list as it was before, or null
+     * if there is none. In one transaction, so that a sync can't set the server id in between and lose it.
+     */
     @Transaction
-    suspend fun syncLists(ownerId: String, lists: List<GroceryList>) {
-        (getIdsByOwnerId(ownerId) - lists.map { it.id }.toSet()).forEach { deleteById(it) }
-        upsertAll(lists)
+    suspend fun changeLocally(id: String, change: (GroceryList) -> GroceryList): GroceryList? {
+        val stored = getById(id) ?: return null
+        update(
+            change(stored).copy(
+                updatedAt = maxOf(System.currentTimeMillis(), stored.updatedAt + 1),
+                syncStatus = if (stored.remoteId == null) SyncStatus.LOCAL_ONLY else SyncStatus.PENDING
+            )
+        )
+        return stored
+    }
+
+    @Query("UPDATE grocery_lists SET ownerId = :newOwnerId WHERE ownerId = :oldOwnerId")
+    suspend fun changeOwner(oldOwnerId: String, newOwnerId: String)
+
+    /**
+     * Takes over the server's lists, matched by [GroceryList.remoteId]. Lists with unsent changes stay as they are.
+     * Updates in place, because deleting and inserting a list again would delete its items too.
+     */
+    @Transaction
+    suspend fun syncLists(ownerId: String, remoteLists: List<GroceryList>) {
+        val stored = getAllWithRemoteId().associateBy { it.remoteId }
+        val remoteIds = remoteLists.map { it.remoteId }.toSet()
+        getAllByOwnerId(ownerId)
+            .filter { it.isSynced() && it.remoteId !in remoteIds }
+            .forEach { deleteById(it.id) }
+        upsertAll(
+            remoteLists.mapNotNull { remote ->
+                val local = stored[remote.remoteId]
+                when {
+                    local == null -> remote
+                    local.isSynced() -> remote.copy(id = local.id, homeId = local.homeId, sortOrder = local.sortOrder)
+                    else -> null
+                }
+            }
+        )
     }
 
     @Query("SELECT name FROM grocery_lists WHERE id = :groceryListId")
-    suspend fun getListNameById(groceryListId: String): String?
+    fun observeName(groceryListId: String): Flow<String?>
 
     @Query("UPDATE grocery_lists SET name = :newName, updatedAt = :updatedAt WHERE id = :listId")
     suspend fun updateListName(listId: String, newName: String, updatedAt: Long = System.currentTimeMillis())

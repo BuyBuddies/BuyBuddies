@@ -17,6 +17,9 @@ class FakeGroceryListItemApi : GroceryListItemApiService {
         private set
     private var nextId = 1
 
+    /** Runs after an item was created here, but before the app gets the answer. */
+    var beforeCreateAnswer: suspend () -> Unit = {}
+
     fun add(listId: String, name: String): String {
         val id = "server-${nextId++}"
         items[id] = GroceryListItemDTO(
@@ -41,6 +44,7 @@ class FakeGroceryListItemApi : GroceryListItemApiService {
         answer()
         val created = listItemDTO.copy(id = "server-${nextId++}")
         items[created.id] = created
+        beforeCreateAnswer()
         return created
     }
 

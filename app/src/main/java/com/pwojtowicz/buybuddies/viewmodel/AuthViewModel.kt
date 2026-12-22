@@ -16,6 +16,7 @@ import com.pwojtowicz.buybuddies.data.dto.UserDTO
 import com.pwojtowicz.buybuddies.data.entity.User
 import com.pwojtowicz.buybuddies.data.network.sync.DataSyncManager
 import com.pwojtowicz.buybuddies.data.prefernces.PreferencesManager
+import com.pwojtowicz.buybuddies.data.repository.GroceryListItemRepository
 import com.pwojtowicz.buybuddies.data.repository.GroceryListRepository
 import com.pwojtowicz.buybuddies.data.repository.UserRepository
 import com.pwojtowicz.buybuddies.ui.message.AppMessage
@@ -23,12 +24,14 @@ import com.pwojtowicz.buybuddies.ui.message.MessageHandler
 import com.pwojtowicz.buybuddies.utility.InstallManager
 import com.pwojtowicz.buybuddies.utility.toIsoString
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import retrofit2.HttpException
 import java.io.IOException
 import javax.inject.Inject
@@ -41,6 +44,7 @@ class AuthViewModel @Inject constructor(
     private val guestModeManager: GuestModeManager,
     private val userRepository: UserRepository,
     private val groceryListRepository: GroceryListRepository,
+    private val groceryListItemRepository: GroceryListItemRepository,
     private val messageHandler: MessageHandler,
     private val authApiService: AuthApiService,
     private val dataSyncManager: DataSyncManager,
@@ -250,6 +254,28 @@ class AuthViewModel @Inject constructor(
     }
 
 
+    /**
+     * Signing out deletes the account's data from this device, unsent changes included.
+     * Tries to send them first, and returns false if some are left.
+     */
+    suspend fun sendUnsentChanges(): Boolean {
+        if (guestModeManager.isGuestMode() || !hasUnsentChanges()) return true
+        try {
+            withTimeoutOrNull(SIGN_OUT_SYNC_TIMEOUT_MS) {
+                groceryListRepository.fetchUserLists()
+                groceryListItemRepository.syncAllItems()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't send unsent changes before sign-out", e)
+        }
+        return !hasUnsentChanges()
+    }
+
+    private suspend fun hasUnsentChanges() =
+        groceryListRepository.hasUnsentLists() || groceryListItemRepository.hasUnsentItems()
+
     fun signOut() {
         viewModelScope.launch {
             try {
@@ -346,5 +372,6 @@ class AuthViewModel @Inject constructor(
 
     companion object {
         private const val TAG = "AuthViewModel"
+        private const val SIGN_OUT_SYNC_TIMEOUT_MS = 5_000L
     }
 }

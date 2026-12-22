@@ -6,6 +6,8 @@ import com.pwojtowicz.buybuddies.auth.GuestModeManager
 import com.pwojtowicz.buybuddies.data.db.BuyBuddiesDatabase
 import com.pwojtowicz.buybuddies.data.entity.GroceryList
 import com.pwojtowicz.buybuddies.data.entity.GroceryListItem
+import com.pwojtowicz.buybuddies.data.network.sync.DataSyncManager
+import com.pwojtowicz.buybuddies.data.network.sync.SyncLock
 import com.pwojtowicz.buybuddies.data.repository.FakeGroceryListItemApi
 import com.pwojtowicz.buybuddies.data.repository.GroceryListItemRepository
 import io.mockk.every
@@ -43,10 +45,11 @@ class GroceryViewModelTest {
         ).allowMainThreadQueries().build()
         val guestModeManager = mockk<GuestModeManager> { every { isGuestMode() } answers { isGuest } }
         val items = GroceryListItemRepository(
-            db.groceryListDao(), db.groceryListItemDao(), db.groceryListLabelDao(), guestModeManager, api
+            db.groceryListDao(), db.groceryListItemDao(), db.groceryListLabelDao(), guestModeManager, api,
+            mockk<DataSyncManager>(relaxed = true), SyncLock()
         )
         viewModel = GroceryViewModel(mockk(), items, mockk(), guestModeManager)
-        runBlocking { db.groceryListDao().insert(GroceryList(id = LIST, name = "Weekly")) }
+        runBlocking { db.groceryListDao().insert(GroceryList(id = LIST, remoteId = "1", name = "Weekly")) }
     }
 
     @After

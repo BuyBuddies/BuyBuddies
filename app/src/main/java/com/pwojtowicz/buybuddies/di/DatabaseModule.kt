@@ -13,6 +13,7 @@ import com.pwojtowicz.buybuddies.data.dao.StoredItemDao
 import com.pwojtowicz.buybuddies.data.dao.UserDao
 import com.pwojtowicz.buybuddies.data.db.BuyBuddiesDatabase
 import com.pwojtowicz.buybuddies.data.db.MIGRATION_6_7
+import com.pwojtowicz.buybuddies.data.db.MIGRATION_7_8
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -32,7 +33,7 @@ object DatabaseModule {
             context,
             BuyBuddiesDatabase::class.java,
             "buybuddies_database"
-        ).addMigrations(MIGRATION_6_7)
+        ).addMigrations(MIGRATION_6_7, MIGRATION_7_8)
             .fallbackToDestructiveMigration()
             .build()
     }

@@ -26,6 +26,8 @@ import java.util.UUID
 data class GroceryList(
     @PrimaryKey
     override val id: String = UUID.randomUUID().toString(),
+    /** Id on the server, or null until the list has been created there. [id] never changes. */
+    val remoteId: String? = null,
     /** Firebase UID of a signed-in owner, or the local user id of a guest. */
     val ownerId: String? = null,
     val homeId: String? = null,

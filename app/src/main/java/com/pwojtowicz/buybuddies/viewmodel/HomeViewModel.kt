@@ -13,6 +13,7 @@ import com.pwojtowicz.buybuddies.data.repository.GroceryListRepository
 import com.pwojtowicz.buybuddies.data.repository.HomeRepository
 import com.pwojtowicz.buybuddies.data.repository.UserRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -128,6 +129,7 @@ class HomeViewModel @Inject constructor(
                     newListId = newId,
                     error = null
                 )}
+                sendNewList(newId)
             } catch (e: Exception) {
                 Log.e(TAG, "Error creating list", e)
                 val errorMessage = when (e) {
@@ -137,6 +139,17 @@ class HomeViewModel @Inject constructor(
                 }
                 updateUiState { it.copy(error = errorMessage) }
             }
+        }
+    }
+
+    /** The list is saved already, so a failure here is no reason to report that it wasn't created. */
+    private suspend fun sendNewList(listId: String) {
+        try {
+            groceryListRepository.sendNewList(listId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Couldn't send new list $listId", e)
         }
     }
 
@@ -154,8 +167,8 @@ class HomeViewModel @Inject constructor(
     fun deleteGroceryListById(groceryListId: String) {
         viewModelScope.launch {
             try {
-                groceryListRepository.deleteGroceryList(groceryListId)
                 setShowMenuSheetVisibility(false)
+                groceryListRepository.deleteGroceryList(groceryListId)
             } catch (e: Exception) {
                 Log.e(TAG, "Error deleting list", e)
                 val errorMessage = when (e) {

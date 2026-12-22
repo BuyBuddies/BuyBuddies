@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -55,6 +56,7 @@ class GroceryViewModel @Inject constructor(
    val messages: Flow<String> = _messages.receiveAsFlow()
 
    private var itemsJob: Job? = null
+   private var nameJob: Job? = null
 
    fun setActiveGroceryListId(listId: String?) {
       _activeGroceryListId.value = listId
@@ -129,10 +131,10 @@ class GroceryViewModel @Inject constructor(
          try {
             _loading.value = true
             groceryListRepository.updateListName(listId, newName)
-            _groceryListName.value = newName
          } catch (e: Exception) {
             Log.e(TAG, "Error updating list name", e)
             _error.value = "Failed to update list name"
+            _messages.send("Couldn't rename this list")
          } finally {
             _loading.value = false
          }
@@ -215,6 +217,7 @@ class GroceryViewModel @Inject constructor(
             } catch (e: Exception) {
                Log.e(TAG, "Error adding member", e)
                _error.value = "Failed to add member"
+               _messages.send(memberChangeFailure(e))
             } finally {
                _loading.value = false
             }
@@ -231,6 +234,7 @@ class GroceryViewModel @Inject constructor(
          } catch (e: Exception) {
             Log.e(TAG, "Error removing member", e)
             _error.value = "Failed to remove member"
+            _messages.send(memberChangeFailure(e))
          } finally {
             _loading.value = false
          }
@@ -251,15 +255,16 @@ class GroceryViewModel @Inject constructor(
    }
 
    fun fetchGroceryListName(groceryListId: String) {
-      viewModelScope.launch {
-         try {
-            val name = groceryListRepository.getListNameById(groceryListId)
-            _groceryListName.value = name
-         } catch (e: RuntimeException) {
-            _groceryListName.value = "List Name"
-         }
+      nameJob?.cancel()
+      nameJob = viewModelScope.launch {
+         groceryListRepository.observeListName(groceryListId)
+            .filterNotNull()
+            .collect { name -> _groceryListName.value = name }
       }
    }
+
+   private fun memberChangeFailure(e: Exception) =
+      if (e is IOException) "You need a connection to change members" else "Couldn't change members"
 
    fun clearError() {
       _error.value = null
