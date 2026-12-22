@@ -183,14 +183,14 @@ private fun LazyListScope.itemSection(
     if (items.isEmpty()) return
 
     item(key = title) {
-        SectionHeader(title, Modifier.animateItemPlacement(Motion.placement))
+        SectionHeader(title, Modifier.animateItem(fadeInSpec = null, placementSpec = Motion.placement, fadeOutSpec = null))
     }
     items(items, key = { it.id }) { groceryItem ->
         GroceryItemRow(
             groceryListItem = groceryItem,
             onCheckedChange = { onToggle(groceryItem) },
             onClick = { onClick(groceryItem) },
-            modifier = Modifier.animateItemPlacement(Motion.placement)
+            modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = Motion.placement, fadeOutSpec = null)
         )
     }
 }

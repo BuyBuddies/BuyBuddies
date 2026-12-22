@@ -44,7 +44,7 @@ fun QuickAddBar(
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
-    val submit = {
+    val submit: () -> Unit = {
         if (name.isBlank()) {
             focusRequester.requestFocus()
         } else {

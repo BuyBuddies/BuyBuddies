@@ -78,7 +78,7 @@ fun MainListContainer(
 
                 items(groceryLists, key = { it.id }) { groceryList ->
                     GroceryListCard(
-                        modifier = Modifier.animateItemPlacement(Motion.placement),
+                        modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = Motion.placement, fadeOutSpec = null),
                         groceryList = groceryList,
                         progress = listProgress[groceryList.id],
                         onClick = { onClickGroceryList(groceryList.id) },
