@@ -7,9 +7,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.*
@@ -18,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +33,7 @@ import com.pwojtowicz.buybuddies.ui.theme.bb_theme_main_color
 import com.pwojtowicz.buybuddies.ui.theme.bb_theme_reject_red
 import com.pwojtowicz.buybuddies.ui.theme.bb_theme_text_clr_dark
 import com.pwojtowicz.buybuddies.ui.theme.bb_theme_text_clr_gray
+import com.pwojtowicz.buybuddies.ui.theme.bb_theme_text_secondary
 import kotlinx.coroutines.delay
 
 @Composable
@@ -91,21 +94,24 @@ fun LoginScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 32.dp),
+                    .padding(horizontal = 48.dp, vertical = 32.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.bb_logo),
                     contentDescription = "Buy Buddies Logo",
                     modifier = Modifier
-                        .size(320.dp)
-                        .padding(24.dp),
+                        .widthIn(max = 280.dp)
+                        .fillMaxWidth(),
+                    contentScale = ContentScale.FillWidth
                 )
             }
 
@@ -129,7 +135,7 @@ fun LoginScreen(
                 ) {
                     Text(
                         text = stringResource(id = R.string.welcome_message),
-                        style = MaterialTheme.typography.headlineMedium.copy(
+                        style = MaterialTheme.typography.headlineSmall.copy(
                             fontWeight = FontWeight.Bold
                         ),
                         color = bb_theme_text_clr_dark,
@@ -154,7 +160,7 @@ fun LoginScreen(
                             onClick = onSignInClick,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(56.dp),
+                                .heightIn(min = 56.dp),
                             colors = ButtonDefaults.elevatedButtonColors(
                                 containerColor = bb_theme_main_color,
                                 contentColor = Color.White
@@ -180,17 +186,15 @@ fun LoginScreen(
                             }
                         }
 
-                        // Add skip button as a clickable text
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                        Text(
-                            text = "Skip for now",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = bb_theme_text_clr_gray,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .clickable { onSkipClick() }
-                        )
+                        TextButton(onClick = onSkipClick) {
+                            Text(
+                                text = "Skip for now",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = bb_theme_text_secondary
+                            )
+                        }
                     }
                 }
             }

@@ -4,8 +4,10 @@ package com.pwojtowicz.buybuddies.navigation.menu.menudrawer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
@@ -39,14 +41,15 @@ fun MenuDrawer(
 
     Surface(
         modifier = Modifier
-            .fillMaxWidth(fraction = 0.5f)
-            .fillMaxHeight()
-            .padding(top = 30.dp),
+            .width(280.dp)
+            .fillMaxHeight(),
         color = bb_theme_main_color,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .systemBarsPadding()
+                .verticalScroll(rememberScrollState())
         ) {
             MenuDrawerProfile(
                 onLogout = {

@@ -20,7 +20,7 @@ fun ProfilePicture(height: Dp, width: Dp) {
                 .height(height)
                 .width(width),
             painter = painterResource(id = R.drawable.bb_default_propfile_picture),
-            contentDescription = "Logo"
+            contentDescription = "Profile picture"
         )
     }
 }

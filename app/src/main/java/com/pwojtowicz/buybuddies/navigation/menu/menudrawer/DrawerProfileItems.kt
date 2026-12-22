@@ -61,7 +61,7 @@ private fun DrawerProfileItem(
         )
         Spacer(Modifier.width(16.dp))
         Text(
-            fontSize = 12.sp,
+            fontSize = 16.sp,
             text = text,
             color = bb_theme_text_clr_light
         )

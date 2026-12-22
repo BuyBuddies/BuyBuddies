@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
@@ -31,6 +32,8 @@ fun UsernameText(
     val rampartOneFamily = FontFamily(Font(R.font.rampart_one_regular))
     Text(
         text = username,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         style = TextStyle(
             fontFamily = rampartOneFamily,
             fontSize = fontSize,

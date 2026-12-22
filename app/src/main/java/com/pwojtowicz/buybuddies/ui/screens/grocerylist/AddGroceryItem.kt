@@ -4,9 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,6 +59,8 @@ fun AddGroceryItem(
 
     if (isCardVisible) {
         ModalBottomSheet(
+            // Open fully so the buttons are never below the fold
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = bb_theme_card_clr_light,
             scrimColor = Color(0x33000000),
             onDismissRequest = {
@@ -67,11 +71,11 @@ fun AddGroceryItem(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.45f)
+                    .imePadding()
                     .padding(
-                        start = 32.dp,
-                        end = 32.dp,
-                        bottom = 8.dp
+                        start = 24.dp,
+                        end = 24.dp,
+                        bottom = 24.dp
                     )
             ) {
                 Text(
@@ -84,7 +88,7 @@ fun AddGroceryItem(
                     )
                 )
                 LazyColumn(
-                    Modifier.weight(1.0f)
+                    Modifier.weight(1f, fill = false)
                 ) {
                     item {
                         BBOutlinedTextField(
@@ -109,7 +113,7 @@ fun AddGroceryItem(
                             onValueChange = { itemQuantity = it },
                             isError = false,
                             label = { Text("Quantity") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                         )
                     }
                     item {
@@ -134,8 +138,7 @@ fun AddGroceryItem(
                                         shape = RoundedCornerShape(12.dp),
                                         colors = if (selectedUnit == unit) ButtonDefaults.outlinedButtonColors(
                                             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                        ) else ButtonDefaults.outlinedButtonColors(),
-                                        modifier = Modifier.padding(horizontal = 4.dp)
+                                        ) else ButtonDefaults.outlinedButtonColors()
                                     ) {
                                         Text(
                                             unit.toShortString(),
@@ -152,7 +155,7 @@ fun AddGroceryItem(
                     Modifier.height(16.dp)
                 )
                 Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                 ) {
@@ -163,8 +166,7 @@ fun AddGroceryItem(
                             onDismiss()
                         },
                         modifier = Modifier
-                            .padding(8.dp)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .weight(1f)
                     ) {
                         Text("Cancel")
@@ -174,14 +176,13 @@ fun AddGroceryItem(
                             if (itemName.isBlank()) {
                                 isError = true
                             } else {
-                                val quantity = itemQuantity.toDoubleOrNull() ?: 0.0
+                                val quantity = itemQuantity.replace(',', '.').toDoubleOrNull() ?: 0.0
                                 onAddItem(itemName, quantity, selectedUnit)
                                 isVisible.value = false
                             }
                         },
                         modifier = Modifier
-                            .padding(8.dp)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .weight(1f)
                     ) {
                         Text("Add Item")

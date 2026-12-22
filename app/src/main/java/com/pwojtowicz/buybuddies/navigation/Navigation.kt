@@ -10,7 +10,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
@@ -40,10 +43,12 @@ import com.pwojtowicz.buybuddies.ui.screens.depots.DepotsScreen
 import com.pwojtowicz.buybuddies.ui.screens.grocerylist.GroceryListScreen
 import com.pwojtowicz.buybuddies.ui.screens.home.HomeScreen
 import com.pwojtowicz.buybuddies.ui.screens.homes.HomesScreen
+import com.pwojtowicz.buybuddies.ui.screens.info.InfoScreen
 import com.pwojtowicz.buybuddies.ui.screens.notifications.NotificationScreen
 import com.pwojtowicz.buybuddies.ui.screens.profile.ProfileScreen
 import com.pwojtowicz.buybuddies.ui.screens.scanner.ScannerScreen
 import com.pwojtowicz.buybuddies.ui.screens.settings.SettingsScreen
+import com.pwojtowicz.buybuddies.ui.screens.types.TypesScreen
 import com.pwojtowicz.buybuddies.viewmodel.AuthViewModel
 import com.pwojtowicz.buybuddies.viewmodel.ConnectivityViewModel
 import kotlinx.coroutines.launch
@@ -72,6 +77,8 @@ fun Navigation(
         ConnectivityBanner(isConnected = isConnected)
 
         NavHost(
+            // The offline banner already sits below the status bar, so screens must not pad for it again
+            modifier = if (isConnected) Modifier else Modifier.consumeWindowInsets(WindowInsets.statusBars),
             navController = navController,
             startDestination = if(signInState.isSignedIn || signInState.isGuestMode) NavRoute.Main.route else NavRoute.Auth.route
         ) {
@@ -143,38 +150,52 @@ private fun NavGraphBuilder.mainNavigation(
         composable(NavItems.Settings.route) {
             MainContent(
                 navController = navController
-            ) {
-                SettingsScreen()
+            ) { paddingValues ->
+                SettingsScreen(paddingValues)
             }
         }
 
         composable(NavItems.Notification.route) {
             MainContent(
                 navController = navController
-            ) {
-                NotificationScreen()
+            ) { paddingValues ->
+                NotificationScreen(paddingValues)
             }
         }
 
         composable(NavItems.Scanner.route) {
             MainContent(
                 navController = navController
-            ) {
-                ScannerScreen()
+            ) { paddingValues ->
+                ScannerScreen(paddingValues)
             }
         }
         composable(NavItems.Depot.route) {
             MainContent(
                 navController = navController
-            ) {
-                DepotsScreen()
+            ) { paddingValues ->
+                DepotsScreen(paddingValues)
             }
         }
         composable(NavItems.Home.route) {
             MainContent(
                 navController = navController
-            ) {
-                HomesScreen()
+            ) { paddingValues ->
+                HomesScreen(paddingValues)
+            }
+        }
+        composable(NavItems.Type.route) {
+            MainContent(
+                navController = navController
+            ) { paddingValues ->
+                TypesScreen(paddingValues)
+            }
+        }
+        composable(NavItems.Info.route) {
+            MainContent(
+                navController = navController
+            ) { paddingValues ->
+                InfoScreen(paddingValues)
             }
         }
     }

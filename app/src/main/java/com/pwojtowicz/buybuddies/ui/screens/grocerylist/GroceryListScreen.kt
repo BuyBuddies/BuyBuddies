@@ -6,10 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,13 +27,16 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import com.pwojtowicz.buybuddies.data.entity.GroceryListItem
 import com.pwojtowicz.buybuddies.data.enums.MeasurementUnit
 import com.pwojtowicz.buybuddies.data.enums.PurchaseStatus
 import com.pwojtowicz.buybuddies.ui.components.ContainerCard
+import com.pwojtowicz.buybuddies.ui.components.EmptyState
 import com.pwojtowicz.buybuddies.navigation.NavItems
 import com.pwojtowicz.buybuddies.navigation.NavRoute
 import com.pwojtowicz.buybuddies.navigation.navigateToScreen
 import com.pwojtowicz.buybuddies.ui.screens.grocerylist.groceryitem.GroceryItemRow
+import com.pwojtowicz.buybuddies.ui.theme.bb_theme_text_secondary
 import com.pwojtowicz.buybuddies.viewmodel.AuthViewModel
 import com.pwojtowicz.buybuddies.viewmodel.GroceryViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,10 +63,8 @@ fun GroceryListScreen(
 
     LaunchedEffect(Unit) {
         viewModel.setActiveGroceryListId(groceryListId)
-        if(authViewModel.isGuestMode()) {
-            viewModel.fetchGroceryListName(groceryListId)
-            viewModel.fetchMembers(groceryListId)
-        }
+        viewModel.fetchGroceryListName(groceryListId)
+        viewModel.fetchMembers(groceryListId)
     }
 
     // Handle back navigation with unsaved changes
@@ -109,7 +111,15 @@ fun GroceryListScreen(
         Column {
             GroceryListTopContainer(
                 listName = groceryListName,
-                username = currentUser?.username ?: "Sign In",
+                purchasedCount = completedItems.size,
+                totalCount = completedItems.size + activeItems.size,
+                onBackClick = {
+                    if (hasUnsavedChanges) {
+                        showUnsavedChangesDialog = true
+                    } else {
+                        navController.navigateUp()
+                    }
+                },
                 onProfileClick = {
                     if(currentUser != null) {
                         navigateToScreen(
@@ -141,78 +151,35 @@ fun GroceryListScreen(
 
             ContainerCard(
                 modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(10.dp, 10.dp, 0.dp, 0.dp),
-                contentPadding = 8.dp
+                shape = RoundedCornerShape(16.dp, 16.dp, 0.dp, 0.dp),
+                contentPadding = 0.dp
             ) {
-                LazyColumn {
-                    // Active Items Section
-                    item {
-                        Text(
-                            text = "Active Items",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp)
-                        )
-                    }
-
-                    items(activeItems, key = { it.id }) { groceryItem ->
-                        GroceryItemRow(
-                            groceryListItem = groceryItem,
-                            onCheckedChange = {
-                                viewModel.addToUnsavedChanges(groceryItem.copy(purchaseStatus = PurchaseStatus.PURCHASED))
-                                viewModel.toggleGroceryItemChecked(groceryItem)
-                            },
-                            onNameChange = { newName ->
-                                viewModel.addToUnsavedChanges(groceryItem.copy(name = newName))
-                                viewModel.updateGroceryItemName(groceryItem, newName)
-                            },
-                            onQuantityChange = { newQuantity ->
-                                viewModel.addToUnsavedChanges(
-                                    groceryItem.copy(quantity = newQuantity.toDoubleOrNull() ?: 0.0)
-                                )
-                                viewModel.updateGroceryItemQuantity(groceryItem, newQuantity)
-                            },
-                            onUnitChange = { newUnit ->
-                                viewModel.addToUnsavedChanges(
-                                    groceryItem.copy(unit = MeasurementUnit.fromString(newUnit) ?: MeasurementUnit.PIECE)
-                                )
-                                viewModel.updateGroceryItemUnit(groceryItem, newUnit)
-                            },
-                            onDelete = { viewModel.deleteGroceryItem(groceryItem) }
-                        )
-                    }
-
-                    // Completed Items Section
-                    if (completedItems.isNotEmpty()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    // Bottom space keeps the last item clear of the add button
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)
+                ) {
+                    if (activeItems.isEmpty() && completedItems.isEmpty()) {
                         item {
-                            Text(
-                                text = "Completed Items",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp)
+                            EmptyState(
+                                icon = Icons.Default.ShoppingCart,
+                                title = "Nothing on this list yet",
+                                message = "Tap + to add your first item."
                             )
                         }
+                    }
+
+                    if (activeItems.isNotEmpty()) {
+                        item { SectionHeader("To buy", activeItems.size) }
+                        items(activeItems, key = { it.id }) { groceryItem ->
+                            EditableItemRow(groceryItem, viewModel)
+                        }
+                    }
+
+                    if (completedItems.isNotEmpty()) {
+                        item { SectionHeader("Bought", completedItems.size) }
                         items(completedItems, key = { it.id }) { groceryItem ->
-                            GroceryItemRow(
-                                groceryListItem = groceryItem,
-                                onCheckedChange = {
-                                    viewModel.addToUnsavedChanges(groceryItem.copy(purchaseStatus = PurchaseStatus.PENDING))
-                                    viewModel.toggleGroceryItemChecked(groceryItem)
-                                },
-                                onNameChange = { newName ->
-                                    viewModel.addToUnsavedChanges(groceryItem.copy(name = newName))
-                                    viewModel.updateGroceryItemName(groceryItem, newName)
-                                },
-                                onQuantityChange = { newQuantity ->
-                                    viewModel.addToUnsavedChanges(
-                                        groceryItem.copy(quantity = newQuantity.toDoubleOrNull() ?: 0.0))
-                                    viewModel.updateGroceryItemQuantity(groceryItem, newQuantity)
-                                },
-                                onUnitChange = { newUnit ->
-                                    viewModel.addToUnsavedChanges(
-                                        groceryItem.copy(unit = MeasurementUnit.fromString(newUnit) ?: MeasurementUnit.PIECE))
-                                    viewModel.updateGroceryItemUnit(groceryItem, newUnit)
-                                },
-                                onDelete = { viewModel.deleteGroceryItem(groceryItem) }
-                            )
+                            EditableItemRow(groceryItem, viewModel)
                         }
                     }
                 }
@@ -221,11 +188,53 @@ fun GroceryListScreen(
         GroceryItemAddFAB(
             onClick = { showAddGroceryItem.value = true },
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 32.dp)
-                .size(60.dp)
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
         )
     }
+}
+
+@Composable
+private fun SectionHeader(title: String, count: Int) {
+    Text(
+        text = "$title ($count)",
+        style = MaterialTheme.typography.titleSmall,
+        color = bb_theme_text_secondary,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+    )
+}
+
+@Composable
+private fun EditableItemRow(
+    groceryItem: GroceryListItem,
+    viewModel: GroceryViewModel
+) {
+    GroceryItemRow(
+        groceryListItem = groceryItem,
+        onCheckedChange = { isChecked ->
+            viewModel.addToUnsavedChanges(
+                groceryItem.copy(purchaseStatus = PurchaseStatus.fromBoolean(isChecked))
+            )
+            viewModel.toggleGroceryItemChecked(groceryItem)
+        },
+        onNameChange = { newName ->
+            viewModel.addToUnsavedChanges(groceryItem.copy(name = newName))
+            viewModel.updateGroceryItemName(groceryItem, newName)
+        },
+        onQuantityChange = { newQuantity ->
+            viewModel.addToUnsavedChanges(
+                groceryItem.copy(quantity = newQuantity.toDoubleOrNull() ?: 0.0)
+            )
+            viewModel.updateGroceryItemQuantity(groceryItem, newQuantity)
+        },
+        onUnitChange = { newUnit ->
+            viewModel.addToUnsavedChanges(
+                groceryItem.copy(unit = MeasurementUnit.fromString(newUnit) ?: MeasurementUnit.PIECE)
+            )
+            viewModel.updateGroceryItemUnit(groceryItem, newUnit)
+        },
+        onDelete = { viewModel.deleteGroceryItem(groceryItem) }
+    )
 }
 
 

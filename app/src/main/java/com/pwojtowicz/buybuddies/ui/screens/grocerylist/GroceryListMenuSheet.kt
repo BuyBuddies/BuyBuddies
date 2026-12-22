@@ -1,12 +1,22 @@
 package com.pwojtowicz.buybuddies.ui.screens.grocerylist
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.pwojtowicz.buybuddies.ui.theme.bb_theme_card_clr_light
+import com.pwojtowicz.buybuddies.ui.theme.bb_theme_error
+import com.pwojtowicz.buybuddies.ui.theme.bb_theme_text_primary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,10 +37,11 @@ fun GroceryListMenuSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .padding(bottom = 16.dp)
             ) {
                 MenuAction(
-                    text = "Edit Name",
+                    text = "Edit name",
+                    icon = Icons.Default.Edit,
                     onClick = {
                         onEdit()
                         onDismiss()
@@ -38,7 +49,8 @@ fun GroceryListMenuSheet(
                 )
 
                 MenuAction(
-                    text = "Mark as Done",
+                    text = "Mark as done",
+                    icon = Icons.Default.Check,
                     onClick = {
                         onMarkAsDone()
                         onDismiss()
@@ -46,17 +58,20 @@ fun GroceryListMenuSheet(
                 )
 
                 MenuAction(
-                    text = "Delete",
+                    text = "Share",
+                    icon = Icons.Default.Share,
                     onClick = {
-                        onDelete()
+                        onShare()
                         onDismiss()
                     }
                 )
 
                 MenuAction(
-                    text = "Share",
+                    text = "Delete",
+                    icon = Icons.Default.Delete,
+                    color = bb_theme_error,
                     onClick = {
-                        onShare()
+                        onDelete()
                         onDismiss()
                     }
                 )
@@ -68,13 +83,20 @@ fun GroceryListMenuSheet(
 @Composable
 private fun MenuAction(
     text: String,
+    icon: ImageVector,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    color: Color = bb_theme_text_primary
 ) {
-    TextButton(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(text)
+        Icon(icon, contentDescription = null, tint = color)
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = color)
     }
 }

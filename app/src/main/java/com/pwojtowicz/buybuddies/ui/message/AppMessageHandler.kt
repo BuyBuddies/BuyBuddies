@@ -2,6 +2,7 @@ package com.pwojtowicz.buybuddies.ui.message
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -45,7 +46,7 @@ fun AppMessageHandler(
         }
     }
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier.statusBarsPadding()) {
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier

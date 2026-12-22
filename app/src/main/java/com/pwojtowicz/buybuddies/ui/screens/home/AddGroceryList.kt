@@ -7,6 +7,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,6 +45,8 @@ fun AddGroceryList(
 
     if (isVisible) {
         ModalBottomSheet(
+            // Open fully so the buttons are never below the fold
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = bb_theme_card_clr_light,
             scrimColor = Color(0x33000000),
             onDismissRequest = {
@@ -53,16 +56,16 @@ fun AddGroceryList(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .requiredHeight(300.dp)
+                    .imePadding()
                     .padding(
-                        start = 32.dp,
+                        start = 24.dp,
                         top = 4.dp,
-                        end = 32.dp,
-                        bottom = 32.dp
+                        end = 24.dp,
+                        bottom = 24.dp
                     )
             ) {
                 Text(
-                    text = "Add new List",
+                    text = "New list",
                     modifier = Modifier.padding(bottom = 16.dp),
                     style = TextStyle(
                         color = bb_theme_text_clr_dark,
@@ -81,15 +84,24 @@ fun AddGroceryList(
                         isError = newValue.isEmpty()
                     },
                     isError = isError,
-                    label = { Text(if (isError) "List Name - Required" else "List Name") }
+                    label = { Text(if (isError) "List name - required" else "List name") }
                 )
 
-                Spacer(Modifier.weight(1.0f))
+                Spacer(Modifier.height(16.dp))
 
                 Row(
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) {
+                        Text("Cancel")
+                    }
+
                     Button(
                         onClick = {
                             if (listName.isBlank()) {
@@ -99,18 +111,9 @@ fun AddGroceryList(
                                 onDismiss()
                             }
                         },
-                        modifier = Modifier.padding(8.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
-                        Text("Create List")
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            onDismiss()
-                        },
-                        modifier = Modifier.padding(8.dp)
-                    ) {
-                        Text("Cancel")
+                        Text("Create list")
                     }
                 }
             }

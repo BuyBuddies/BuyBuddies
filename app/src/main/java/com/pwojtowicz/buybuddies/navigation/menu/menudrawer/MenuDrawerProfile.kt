@@ -50,10 +50,10 @@ fun MenuDrawerProfile(
         Row (
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp, 15.dp)
                 .clickable {
                     if(!isGuestMode) { isExpanded = !isExpanded }
-                    else { onLogout() } },
+                    else { onLogout() } }
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {

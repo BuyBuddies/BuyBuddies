@@ -20,7 +20,7 @@ fun GroceryListAddFAB(modifier: Modifier, onClick: () -> Unit) {
         containerColor = bb_theme_main_selected_clr,
         shape = CircleShape
     ) {
-        Icon(Icons.Default.Add, "Add Grocery List Button", modifier = Modifier.size(50.dp))
+        Icon(Icons.Default.Add, "Add Grocery List Button", modifier = Modifier.size(28.dp))
     }
 }
 
