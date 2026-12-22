@@ -1,8 +1,7 @@
 package com.pwojtowicz.buybuddies.viewmodel
 
+import android.database.sqlite.SQLiteConstraintException
 import android.util.Log
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
@@ -15,9 +14,12 @@ import com.pwojtowicz.buybuddies.data.enums.PurchaseStatus
 import com.pwojtowicz.buybuddies.data.repository.GroceryListItemRepository
 import com.pwojtowicz.buybuddies.data.repository.GroceryListRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -28,9 +30,6 @@ class GroceryViewModel @Inject constructor(
    private val groceryListRepository: GroceryListRepository,
    private val guestModeManager: GuestModeManager
 ): ViewModel() {
-   private val _unsavedChanges = mutableStateListOf<GroceryListItem>()
-   val hasUnsavedChanges = derivedStateOf { _unsavedChanges.isNotEmpty() }
-
    private val _activeGroceryListId = MutableStateFlow<String?>(null)
    val activeGroceryListId: StateFlow<String?> = _activeGroceryListId
 
@@ -48,6 +47,10 @@ class GroceryViewModel @Inject constructor(
 
    private val _error = MutableLiveData<String?>()
    val error: LiveData<String?> = _error
+
+   private val _messages = Channel<String>(Channel.BUFFERED)
+   /** Outcome of an action the user just took, shown once. */
+   val messages: Flow<String> = _messages.receiveAsFlow()
 
    fun setActiveGroceryListId(listId: String?) {
       _activeGroceryListId.value = listId
@@ -82,6 +85,10 @@ class GroceryViewModel @Inject constructor(
 
          } catch (e: Exception) {
             Log.e(TAG, "Error creating grocery item", e)
+            _messages.send(
+               if (e is IllegalArgumentException) e.message ?: "Couldn't add ${name.trim()}"
+               else "Couldn't add ${name.trim()}"
+            )
             _error.value = when (e) {
                is IllegalStateException -> "Authentication error: ${e.message}"
                is IllegalArgumentException -> "Invalid input: ${e.message}"
@@ -127,49 +134,6 @@ class GroceryViewModel @Inject constructor(
       }
    }
 
-   fun addToUnsavedChanges(item: GroceryListItem) {
-      val index = _unsavedChanges.indexOfFirst { it.id == item.id }
-      if (index != -1) {
-         _unsavedChanges[index] = item
-      } else {
-         _unsavedChanges.add(item)
-      }
-   }
-
-   fun saveChanges() {
-      viewModelScope.launch {
-         try {
-            _unsavedChanges.forEach { item ->
-               groceryListItemRepository.updateLocalItem(item)
-               groceryListItemRepository.updateRemoteItem(item)
-            }
-            _unsavedChanges.clear()
-         } catch (e: Exception) {
-            Log.e(TAG, "Error saving changes", e)
-         }
-      }
-   }
-
-   fun discardChanges() {
-      _unsavedChanges.clear()
-      loadGroceryItems()
-   }
-
-   fun updateLocalItem(groceryListItem: GroceryListItem) {
-      addToUnsavedChanges(groceryListItem)
-      viewModelScope.launch {
-         groceryListItemRepository.updateGroceryItem(groceryListItem)
-      }
-   }
-
-   private fun loadGroceryItems() {
-      _activeGroceryListId.value?.let { listId ->
-         viewModelScope.launch {
-            groceryListItemRepository.getAllGroceryItemsByListId(listId)
-         }
-      }
-   }
-
    fun deleteGroceryItem(groceryListItem: GroceryListItem) {
       viewModelScope.launch {
          try {
@@ -181,6 +145,7 @@ class GroceryViewModel @Inject constructor(
              }
          } catch (e: Exception) {
             Log.e(TAG, "Error deleting grocery item", e)
+            _messages.send("Couldn't delete ${groceryListItem.name}")
             _error.value = "Failed to delete item"
          } finally {
             _loading.value = false
@@ -203,6 +168,21 @@ class GroceryViewModel @Inject constructor(
             groceryListItemRepository.updateItem(updatedItem)
          } catch (e: Exception) {
             Log.e(TAG, "Error updating grocery list item", e)
+            _messages.send("Couldn't sync ${updatedItem.name}")
+         }
+      }
+   }
+
+   fun updateGroceryItem(groceryItem: GroceryListItem) {
+      viewModelScope.launch {
+         try {
+            groceryListItemRepository.updateItem(groceryItem)
+         } catch (e: SQLiteConstraintException) {
+            Log.e(TAG, "Item name already used in this list", e)
+            _messages.send("${groceryItem.name} is already on this list")
+         } catch (e: Exception) {
+            Log.e(TAG, "Error updating grocery list item", e)
+            _messages.send("Couldn't sync ${groceryItem.name}")
          }
       }
    }
@@ -266,24 +246,6 @@ class GroceryViewModel @Inject constructor(
             _error.value = "Failed to load members"
             _members.value = emptyList()
          }
-      }
-   }
-
-   fun updateGroceryItemName(groceryListItem: GroceryListItem, newName: String) {
-      updateLocalItem(groceryListItem.copy(name = newName))
-   }
-
-   fun updateGroceryItemQuantity(groceryListItem: GroceryListItem, newQuantity: String) {
-      val quantity = newQuantity.toDoubleOrNull() ?: 0.0
-      updateLocalItem(groceryListItem.copy(quantity = quantity))
-   }
-
-   fun updateGroceryItemUnit(groceryListItem: GroceryListItem, newUnit: String) {
-      try {
-         val unit = MeasurementUnit.valueOf(newUnit)
-         updateLocalItem(groceryListItem.copy(unit = unit))
-      } catch (e: IllegalArgumentException) {
-         Log.w(TAG, "Invalid unit used: {}", e)
       }
    }
 

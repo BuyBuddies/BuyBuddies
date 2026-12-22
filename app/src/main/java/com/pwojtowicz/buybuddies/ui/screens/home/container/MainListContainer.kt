@@ -1,5 +1,6 @@
 package com.pwojtowicz.buybuddies.ui.screens.home.container
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,7 +9,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -18,15 +18,19 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.pwojtowicz.buybuddies.data.entity.GroceryList
 import com.pwojtowicz.buybuddies.data.entity.GroceryListLabel
+import com.pwojtowicz.buybuddies.data.entity.GroceryListProgress
 import com.pwojtowicz.buybuddies.data.entity.GroceryListStatus
 import com.pwojtowicz.buybuddies.ui.components.ContainerCard
 import com.pwojtowicz.buybuddies.ui.components.EmptyState
+import com.pwojtowicz.buybuddies.ui.theme.Motion
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MainListContainer(
     modifier: Modifier,
     hasActiveFilter: Boolean,
     groceryLists: List<GroceryList>,
+    listProgress: Map<String, GroceryListProgress>,
     groceryListLabels: List<GroceryListLabel>,
     onClickGroceryList: (String) -> Unit,
     onOpenListMenu: (String) -> Unit,
@@ -36,7 +40,6 @@ fun MainListContainer(
 ) {
     ContainerCard(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp, 16.dp, 0.dp, 0.dp),
         contentPadding = 0.dp
     ) {
         Column {
@@ -67,7 +70,7 @@ fun MainListContainer(
                             EmptyState(
                                 icon = Icons.Default.ShoppingCart,
                                 title = "No lists yet",
-                                message = "Tap + to create your first grocery list."
+                                message = "Tap New list to create your first one."
                             )
                         }
                     }
@@ -75,7 +78,9 @@ fun MainListContainer(
 
                 items(groceryLists, key = { it.id }) { groceryList ->
                     GroceryListCard(
+                        modifier = Modifier.animateItemPlacement(Motion.placement),
                         groceryList = groceryList,
+                        progress = listProgress[groceryList.id],
                         onClick = { onClickGroceryList(groceryList.id) },
                         onOpenMenu = { onOpenListMenu(groceryList.id) }
                     )
@@ -107,6 +112,7 @@ fun PreviewMainListContainer() {
         modifier = Modifier.fillMaxSize(),
         hasActiveFilter = false,
         groceryLists = mockGroceryLists,
+        listProgress = emptyMap(),
         groceryListLabels = mockGroceryListLabels,
         onClickGroceryList = { id -> println("Clicked on Grocery List with ID: $id") },
         onOpenListMenu = { id -> println("Long pressed on Grocery List with ID: $id") },

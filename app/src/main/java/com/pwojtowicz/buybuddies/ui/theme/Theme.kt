@@ -1,47 +1,64 @@
 package com.pwojtowicz.buybuddies.ui.theme
 
-
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import com.google.accompanist.systemuicontroller.rememberSystemUiController
-import com.pwojtowicz.buybuddies.BuyBuddiesApplication
-import com.pwojtowicz.buybuddies.ui.message.AppMessageHandler
 
-private val DarkColorPalette = darkColorScheme(
-    primary = bb_theme_main_color,
-    onPrimary = bb_theme_text_clr_light,
-    primaryContainer = bb_theme_main_selected_clr,
-    onPrimaryContainer = bb_theme_text_clr_light,
-    onSecondary = Color.Black,
-    surface = bb_theme_main_color,
-    onSurface = bb_theme_text_clr_light,
-    background = bb_theme_main_color,
-    onBackground = Color.Black,
-    surfaceVariant = bb_theme_container_clr_light
+// background is the teal canvas behind headers and bars; surface is the sheet that holds content.
+// surfaceTint equals surface so raised components keep the surface colour.
+private val LightColorPalette = lightColorScheme(
+    primary = TealPrimary,
+    onPrimary = Color.White,
+    primaryContainer = TealContainer,
+    onPrimaryContainer = TealOnContainer,
+    secondary = TealPrimary,
+    onSecondary = Color.White,
+    secondaryContainer = TealContainer,
+    onSecondaryContainer = TealOnContainer,
+    background = TealCanvas,
+    onBackground = Color.White,
+    surface = Color.White,
+    onSurface = Ink,
+    surfaceVariant = SurfaceMuted,
+    onSurfaceVariant = InkMuted,
+    surfaceTint = Color.White,
+    outline = InkMuted,
+    outlineVariant = Hairline,
+    inverseSurface = SnackbarDark,
+    inverseOnSurface = InkDark,
+    inversePrimary = SnackbarAction,
+    error = ErrorRed,
+    onError = Color.White
 )
 
-
-private val LightColorPalette = lightColorScheme(
-    primary = bb_theme_main_color,
-    onPrimary = bb_theme_text_clr_light,
-    primaryContainer = bb_theme_main_selected_clr,
-    onPrimaryContainer = bb_theme_text_clr_light,
-    onSecondary = Color.Black,
-    surface = bb_theme_main_color,
-    onSurface = bb_theme_text_clr_light,
-    background = bb_theme_main_color,
-    onBackground = Color.Black,
-    surfaceVariant = bb_theme_container_clr_light,
+private val DarkColorPalette = darkColorScheme(
+    primary = TealPrimaryDark,
+    onPrimary = TealOnContainer,
+    primaryContainer = TealContainerDark,
+    onPrimaryContainer = TealContainer,
+    secondary = TealPrimaryDark,
+    onSecondary = TealOnContainer,
+    secondaryContainer = TealContainerDark,
+    onSecondaryContainer = TealContainer,
+    background = TealCanvasDark,
+    onBackground = Color.White,
+    surface = SurfaceDark,
+    onSurface = InkDark,
+    surfaceVariant = SurfaceMutedDark,
+    onSurfaceVariant = InkMutedDark,
+    surfaceTint = SurfaceDark,
+    outline = InkMutedDark,
+    outlineVariant = HairlineDark,
+    inverseSurface = InkDark,
+    inverseOnSurface = Ink,
+    inversePrimary = TealPrimary,
+    error = ErrorRedDark,
+    onError = Color(0xFF690005)
 )
 
 @Composable
@@ -53,13 +70,12 @@ fun BuyBuddiesTheme(
     val systemUiController = rememberSystemUiController()
 
     SideEffect {
-        systemUiController.setStatusBarColor(
-            color = if (darkTheme) bb_theme_dark_system_color else bb_theme_main_color,
-            darkIcons = !darkTheme
-        )
+        // The app draws behind both bars: the top is always teal, the bottom is the surface colour
+        systemUiController.setStatusBarColor(Color.Transparent, darkIcons = false)
         systemUiController.setNavigationBarColor(
-            color = if (darkTheme) bb_theme_black_clr else Color.White,
-            darkIcons = !darkTheme
+            Color.Transparent,
+            darkIcons = !darkTheme,
+            navigationBarContrastEnforced = false
         )
     }
 

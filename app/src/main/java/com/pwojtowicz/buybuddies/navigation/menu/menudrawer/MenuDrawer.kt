@@ -24,7 +24,6 @@ import androidx.navigation.compose.rememberNavController
 import com.pwojtowicz.buybuddies.navigation.NavItems
 import com.pwojtowicz.buybuddies.navigation.NavRoute
 import com.pwojtowicz.buybuddies.navigation.navigateToScreen
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_main_color
 import com.pwojtowicz.buybuddies.viewmodel.AuthViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -33,7 +32,7 @@ import kotlinx.coroutines.launch
 fun MenuDrawer(
     navController: NavHostController,
     drawerState: DrawerState,
-    authViewModel: AuthViewModel = hiltViewModel(),
+    authViewModel: AuthViewModel,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val currentUser = authViewModel.getCurrentUser()
@@ -43,7 +42,7 @@ fun MenuDrawer(
         modifier = Modifier
             .width(280.dp)
             .fillMaxHeight(),
-        color = bb_theme_main_color,
+        color = MaterialTheme.colorScheme.background,
     ) {
         Column(
             modifier = Modifier
@@ -139,7 +138,8 @@ fun MenuDrawerPreview() {
         Surface {
             MenuDrawer(
                 navController,
-                drawerState
+                drawerState,
+                hiltViewModel()
             )
         }
     }

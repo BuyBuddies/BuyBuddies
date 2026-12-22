@@ -3,26 +3,17 @@ package com.pwojtowicz.buybuddies.ui.screens.home
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.pwojtowicz.buybuddies.ui.components.BBBottomSheet
 import com.pwojtowicz.buybuddies.ui.components.BBOutlinedTextField
 import com.pwojtowicz.buybuddies.ui.theme.BuyBuddiesTheme
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_card_clr_light
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_text_clr_dark
-import kotlinx.coroutines.flow.MutableStateFlow
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddGroceryList(
     isVisible: Boolean,
@@ -44,15 +35,7 @@ fun AddGroceryList(
 
 
     if (isVisible) {
-        ModalBottomSheet(
-            // Open fully so the buttons are never below the fold
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = bb_theme_card_clr_light,
-            scrimColor = Color(0x33000000),
-            onDismissRequest = {
-                onDismiss()
-            }
-        ) {
+        BBBottomSheet(onDismiss = onDismiss) { close ->
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -67,24 +50,17 @@ fun AddGroceryList(
                 Text(
                     text = "New list",
                     modifier = Modifier.padding(bottom = 16.dp),
-                    style = TextStyle(
-                        color = bb_theme_text_clr_dark,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    style = MaterialTheme.typography.titleLarge
                 )
 
                 BBOutlinedTextField(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
                     value = listName,
                     onValueChange = { newValue ->
                         listName = newValue
                         isError = newValue.isEmpty()
                     },
-                    isError = isError,
-                    label = { Text(if (isError) "List name - required" else "List name") }
+                    label = "List name",
+                    errorText = if (isError) "Enter a list name" else null
                 )
 
                 Spacer(Modifier.height(16.dp))
@@ -94,9 +70,7 @@ fun AddGroceryList(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedButton(
-                        onClick = {
-                            onDismiss()
-                        },
+                        onClick = close,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
                         Text("Cancel")
@@ -108,7 +82,7 @@ fun AddGroceryList(
                                 isError = true
                             } else {
                                 onCreateList(listName)
-                                onDismiss()
+                                close()
                             }
                         },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)

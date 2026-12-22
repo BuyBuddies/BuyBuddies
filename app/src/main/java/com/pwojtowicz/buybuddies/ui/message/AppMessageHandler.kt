@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,12 +54,12 @@ fun AppMessageHandler(
         ) { data ->
             Snackbar(
                 snackbarData = data,
-                containerColor = when (message) {
-                    is AppMessage.Error -> Color.Red.copy(alpha = 0.8f)
-                    is AppMessage.Success -> Color.Green.copy(alpha = 0.8f)
-                    is AppMessage.Info -> MaterialTheme.colorScheme.primary
-                    null -> MaterialTheme.colorScheme.primary
-                }
+                containerColor = if (message is AppMessage.Error) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.inverseSurface,
+                contentColor = if (message is AppMessage.Error) MaterialTheme.colorScheme.onError
+                    else MaterialTheme.colorScheme.inverseOnSurface,
+                actionColor = if (message is AppMessage.Error) MaterialTheme.colorScheme.onError
+                    else MaterialTheme.colorScheme.inversePrimary
             )
         }
     }

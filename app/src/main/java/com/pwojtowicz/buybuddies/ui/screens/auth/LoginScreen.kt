@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -28,12 +27,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.pwojtowicz.buybuddies.R
 import com.pwojtowicz.buybuddies.auth.SignInState
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_background_light
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_main_color
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_reject_red
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_text_clr_dark
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_text_clr_gray
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_text_secondary
 import kotlinx.coroutines.delay
 
 @Composable
@@ -53,7 +46,7 @@ fun LoginScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(bb_theme_main_color)
+            .background(MaterialTheme.colorScheme.background)
     ) {
         AnimatedVisibility(
             visible = state.signInError != null,
@@ -65,9 +58,9 @@ fun LoginScreen(
         ) {
             Card(
                 colors = CardDefaults.cardColors(
-                    containerColor = bb_theme_reject_red.copy(alpha = 0.9f)
+                    containerColor = MaterialTheme.colorScheme.error
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
             ) {
                 Row(
                     modifier = Modifier
@@ -78,12 +71,12 @@ fun LoginScreen(
                     Icon(
                         imageVector = Icons.Rounded.Warning,
                         contentDescription = null,
-                        tint = Color.White
+                        tint = MaterialTheme.colorScheme.onError
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = state.signInError ?: "",
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onError,
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -119,9 +112,9 @@ fun LoginScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
-                    containerColor = bb_theme_background_light
+                    containerColor = MaterialTheme.colorScheme.surface
                 ),
                 elevation = CardDefaults.cardElevation(
                     defaultElevation = 4.dp
@@ -135,10 +128,8 @@ fun LoginScreen(
                 ) {
                     Text(
                         text = stringResource(id = R.string.welcome_message),
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = bb_theme_text_clr_dark,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
 
@@ -147,14 +138,14 @@ fun LoginScreen(
                     Text(
                         text = "Sign in to continue to Buy Buddies",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = bb_theme_text_clr_gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
 
                     Spacer(modifier = Modifier.height(32.dp))
 
                     if (state.isLoading) {
-                        CircularProgressIndicator(color = bb_theme_main_color)
+                        CircularProgressIndicator()
                     } else {
                         ElevatedButton(
                             onClick = onSignInClick,
@@ -162,8 +153,8 @@ fun LoginScreen(
                                 .fillMaxWidth()
                                 .heightIn(min = 56.dp),
                             colors = ButtonDefaults.elevatedButtonColors(
-                                containerColor = bb_theme_main_color,
-                                contentColor = Color.White
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
                             shape = RoundedCornerShape(28.dp)
                         ) {
@@ -192,7 +183,7 @@ fun LoginScreen(
                             Text(
                                 text = "Skip for now",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = bb_theme_text_secondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

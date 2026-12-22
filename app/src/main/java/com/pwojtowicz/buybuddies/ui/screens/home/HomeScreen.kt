@@ -2,14 +2,22 @@ package com.pwojtowicz.buybuddies.ui.screens.home
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -22,6 +30,8 @@ import com.pwojtowicz.buybuddies.navigation.NavItems
 import com.pwojtowicz.buybuddies.navigation.NavRoute
 import com.pwojtowicz.buybuddies.navigation.navigateToScreen
 import com.pwojtowicz.buybuddies.ui.screens.grocerylist.GroceryListMenuSheet
+import com.pwojtowicz.buybuddies.ui.screens.grocerylist.menu.DeleteConfirmationDialog
+import com.pwojtowicz.buybuddies.ui.screens.grocerylist.menu.EditListNameDialog
 import com.pwojtowicz.buybuddies.ui.screens.home.container.MainListContainer
 import com.pwojtowicz.buybuddies.viewmodel.AuthViewModel
 import com.pwojtowicz.buybuddies.viewmodel.HomeViewModel
@@ -30,7 +40,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(
     navController: NavHostController,
-    paddingValues: PaddingValues,
     viewModel: HomeViewModel = hiltViewModel(),
     authViewModel: AuthViewModel = hiltViewModel(),
 ) {
@@ -39,6 +48,10 @@ fun HomeScreen(
     val groceryListLabels by viewModel.groceryListLabels.collectAsState()
 
     val currentUser by authViewModel.currentUser.collectAsState()
+    val listProgress by viewModel.listProgress.collectAsState()
+    var showEditDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    val menuList = filteredGroceryLists.find { it.id == uiState.longPressedListId }
 
 //    val localFocusManager = LocalFocusManager.current
 
@@ -66,7 +79,6 @@ fun HomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(paddingValues)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             HomeTopContainer(
@@ -94,6 +106,7 @@ fun HomeScreen(
                     uiState.selectedStatus != null ||
                     uiState.selectedLabel != null,
                 groceryLists = filteredGroceryLists,
+                listProgress = listProgress,
                 groceryListLabels = groceryListLabels,
                 onClickGroceryList = { groceryListId ->
                     viewModel.setShowCardVisibility(false)
@@ -114,34 +127,47 @@ fun HomeScreen(
             )
         }
 
-        GroceryListAddFAB(
+        ExtendedFloatingActionButton(
+            text = { Text("New list") },
+            icon = { Icon(Icons.Default.Add, contentDescription = null) },
             onClick = { viewModel.setShowCardVisibility(true) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(16.dp)
+                .padding(16.dp),
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary
         )
 
         AddGroceryList(
             isVisible = uiState.showCard,
             onDismiss = { viewModel.setShowCardVisibility(false) },
-            onCreateList = { listName ->
-                viewModel.viewModelScope.launch {
-                    viewModel.createGroceryList(listName)
-                }
-                viewModel.setShowCardVisibility(false)
-            }
+            onCreateList = { viewModel.createGroceryList(it) }
         )
 
         GroceryListMenuSheet(
             isVisible = uiState.showMenuSheet,
             onDismiss = { viewModel.setShowMenuSheetVisibility(false) },
-            onEdit = {},
-            onMarkAsDone = {},
-            onDelete = {
-                viewModel.deleteGroceryListById(uiState.longPressedListId)
-            },
-            onShare = {}
+            onEdit = { showEditDialog = true },
+            onDelete = { showDeleteDialog = true }
         )
+
+        if (showEditDialog) {
+            EditListNameDialog(
+                currentName = menuList?.name.orEmpty(),
+                onUpdateName = { viewModel.updateListName(uiState.longPressedListId, it) },
+                onDismiss = { showEditDialog = false }
+            )
+        }
+
+        if (showDeleteDialog) {
+            DeleteConfirmationDialog(
+                onConfirm = {
+                    viewModel.deleteGroceryListById(uiState.longPressedListId)
+                    showDeleteDialog = false
+                },
+                onDismiss = { showDeleteDialog = false }
+            )
+        }
     }
 }
 
@@ -149,11 +175,9 @@ fun HomeScreen(
 @Preview
 @Composable
 fun PreviewHomeScreen() {
-    val paddingValues = PaddingValues(30.dp)
     val navController = rememberNavController()
 
     HomeScreen(
-        navController = navController,
-        paddingValues = paddingValues
+        navController = navController
     )
 }

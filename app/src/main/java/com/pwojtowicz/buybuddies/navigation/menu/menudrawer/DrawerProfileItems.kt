@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,8 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_text_clr_light
 
 @Composable
 fun DrawerProfileItems(
@@ -57,13 +56,12 @@ private fun DrawerProfileItem(
         Icon(
             imageVector = icon,
             contentDescription = text,
-            tint = bb_theme_text_clr_light
+            tint = MaterialTheme.colorScheme.onBackground
         )
         Spacer(Modifier.width(16.dp))
         Text(
-            fontSize = 16.sp,
             text = text,
-            color = bb_theme_text_clr_light
+            color = MaterialTheme.colorScheme.onBackground
         )
     }
 }

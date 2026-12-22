@@ -10,13 +10,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.pwojtowicz.buybuddies.R
 import com.pwojtowicz.buybuddies.ui.components.user.ProfilePicture
 import com.pwojtowicz.buybuddies.ui.theme.BuyBuddiesTheme
 
@@ -33,9 +29,8 @@ fun ProfileTopContainer(accountName: String) {
         ProfilePicture(height = 96.dp, width = 96.dp)
         Text(
             text = accountName,
-            fontFamily = FontFamily(Font(R.font.museo_moderno_regular)),
-            fontSize = 26.sp,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -46,7 +41,7 @@ fun ProfileTopContainer(accountName: String) {
 @Composable
 fun ProfileTopContainerPreview() {
     BuyBuddiesTheme {
-        Surface {
+        Surface(color = MaterialTheme.colorScheme.background) {
             ProfileTopContainer(accountName = "testName")
         }
     }

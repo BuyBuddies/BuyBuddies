@@ -10,8 +10,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 
 @Composable
 fun ListOptionsMenu(
@@ -29,7 +29,7 @@ fun ListOptionsMenu(
             Icon(
                 imageVector = Icons.Default.MoreVert,
                 contentDescription = "List options",
-                tint = Color.White
+                tint = MaterialTheme.colorScheme.onBackground
             )
         }
         DropdownMenu(
@@ -37,7 +37,7 @@ fun ListOptionsMenu(
             onDismissRequest = { onShowMenuChange(false) }
         ) {
             ListMenuItem(
-                text = "Edit List Name",
+                text = "Edit list name",
                 icon = Icons.Default.Edit,
                 onClick = {
                     onShowMenuChange(false)
@@ -45,7 +45,7 @@ fun ListOptionsMenu(
                 }
             )
             ListMenuItem(
-                text = "Delete List",
+                text = "Delete list",
                 icon = Icons.Default.Delete,
                 onClick = {
                     onShowMenuChange(false)
@@ -53,7 +53,7 @@ fun ListOptionsMenu(
                 }
             )
             ListMenuItem(
-                text = "Add Member",
+                text = "Add member",
                 icon = Icons.Default.Add,
                 onClick = {
                     onShowMenuChange(false)
@@ -61,7 +61,7 @@ fun ListOptionsMenu(
                 }
             )
             ListMenuItem(
-                text = "Manage Members",
+                text = "Manage members",
                 icon = Icons.Default.Person,
                 onClick = {
                     onShowMenuChange(false)

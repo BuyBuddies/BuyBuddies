@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.pwojtowicz.buybuddies.auth.AuthorizationClient
 import com.pwojtowicz.buybuddies.data.entity.GroceryList
 import com.pwojtowicz.buybuddies.data.entity.GroceryListLabel
+import com.pwojtowicz.buybuddies.data.entity.GroceryListProgress
 import com.pwojtowicz.buybuddies.data.entity.GroceryListStatus
 import com.pwojtowicz.buybuddies.data.repository.GroceryListItemRepository
 import com.pwojtowicz.buybuddies.data.repository.GroceryListRepository
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -47,6 +49,14 @@ class HomeViewModel @Inject constructor(
         SharingStarted.WhileSubscribed(stopTimeoutMillis = 5000L),
         emptyList()
     )
+
+    val listProgress: StateFlow<Map<String, GroceryListProgress>> = groceryListItemRepository.getProgressByList()
+        .map { progress -> progress.associateBy { it.listId } }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(stopTimeoutMillis = 5000L),
+            emptyMap()
+        )
 
     val filteredGroceryLists: StateFlow<List<GroceryList>> = combine(
         groceryLists,
@@ -126,6 +136,17 @@ class HomeViewModel @Inject constructor(
                     else -> "Failed to create list"
                 }
                 updateUiState { it.copy(error = errorMessage) }
+            }
+        }
+    }
+
+    fun updateListName(groceryListId: String, newName: String) {
+        viewModelScope.launch {
+            try {
+                groceryListRepository.updateListName(groceryListId, newName)
+            } catch (e: Exception) {
+                Log.e(TAG, "Error updating list name", e)
+                updateUiState { it.copy(error = "Failed to update list name") }
             }
         }
     }
