@@ -1,19 +1,17 @@
 package com.pwojtowicz.buybuddies.ui.screens.grocerylist.groceryitem
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,98 +20,123 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.pwojtowicz.buybuddies.data.entity.GroceryListItem
 import com.pwojtowicz.buybuddies.data.enums.MeasurementUnit
-import com.pwojtowicz.buybuddies.ui.components.BBDropdownMenu
-import com.pwojtowicz.buybuddies.ui.components.HorizontalScrollableTextField
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_background_clr_light
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_text_clr_dark
-
+import com.pwojtowicz.buybuddies.ui.theme.BuyBuddiesTheme
+import com.pwojtowicz.buybuddies.ui.theme.Motion
+import java.math.BigDecimal
 
 @Composable
 fun GroceryItemRow(
     groceryListItem: GroceryListItem,
     onCheckedChange: (Boolean) -> Unit,
-    onNameChange: (String) -> Unit,
-    onQuantityChange: (String) -> Unit,
-    onUnitChange: (String) -> Unit,
-    onDelete: () -> Unit
-) {1
-    val unitOptions = MeasurementUnit.values().map { it.toShortString() }
-    var showMenu by remember { mutableStateOf(false) }
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isPurchased = groceryListItem.purchaseStatus.toBoolean()
 
-    Box(modifier = Modifier
-        .background(Color.Transparent)) {
+    // The background keeps rows readable while they pass over each other
+    Column(modifier = modifier.background(MaterialTheme.colorScheme.surface)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 0.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .clickable(onClickLabel = "Edit item", onClick = onClick)
+                .heightIn(min = 56.dp)
+                .padding(start = 4.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Checkbox(
-                checked = groceryListItem.purchaseStatus.toBoolean(),
-                onCheckedChange = onCheckedChange
+                checked = isPurchased,
+                onCheckedChange = onCheckedChange,
+                modifier = Modifier.semantics { contentDescription = "${groceryListItem.name} bought" }
             )
-            Spacer(Modifier.width(8.dp))
-            HorizontalScrollableTextField(
-                value = groceryListItem.name,
-                onValueChange = onNameChange,
-                modifier = Modifier.weight(1f)
+            ItemName(
+                name = groceryListItem.name,
+                isPurchased = isPurchased,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 8.dp)
             )
+            if (groceryListItem.quantity != 0.0) {
+                Text(
+                    text = "${formatQuantity(groceryListItem.quantity)} ${groceryListItem.unit.toShortString()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp)
+                )
+            }
+        }
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+    }
+}
 
-            Spacer(Modifier.width(8.dp))
-            HorizontalScrollableTextField(
-                value = groceryListItem.quantity.toString(),
-                onValueChange = onQuantityChange,
-                modifier = Modifier.width(50.dp)
-            )
+/** Fades the name and draws a line through it when the item is bought. */
+@Composable
+private fun ItemName(
+    name: String,
+    isPurchased: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val color by animateColorAsState(
+        targetValue = if (isPurchased) MaterialTheme.colorScheme.onSurfaceVariant
+            else MaterialTheme.colorScheme.onSurface,
+        animationSpec = Motion.standard(),
+        label = "nameColor"
+    )
+    val strikeProgress by animateFloatAsState(
+        targetValue = if (isPurchased) 1f else 0f,
+        animationSpec = Motion.standard(),
+        label = "strikeProgress"
+    )
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
 
-            Spacer(Modifier.width(8.dp))
-            BBDropdownMenu(
-                groceryListItem.unit.toShortString(),
-                options = unitOptions,
-                label = "Unit",
-                onValueChange = { newShortUnit  ->
-                    MeasurementUnit.values()
-                        .find { it.toShortString() == newShortUnit }
-                        ?.let { onUnitChange(it.name) }
-                },
-                textColor = bb_theme_text_clr_dark,
-                backgroundColor = bb_theme_background_clr_light,
-                dropdownItemColor = bb_theme_text_clr_dark,
-                dropdownBackgroundColor = bb_theme_background_clr_light,
-                textStyle = TextStyle(fontSize = 14.sp),
-                labelStyle = TextStyle(fontSize = 14.sp),
-                modifier = Modifier.width(95.dp)
-            )
-
-            Box {
-                IconButton(
-                    onClick = { showMenu = !showMenu },
-                    modifier = Modifier.padding(end = 4.dp)
-                ) {
-                    Icon(
-                        Icons.Default.MoreVert,
-                        contentDescription = "More Options",
-                    )
-                }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false }
-                    ) {
-                    DropdownMenuItem(
-                        text = { Text("Delete") },
-                        onClick = {
-                            onDelete()
-                            showMenu = false
-                        }
+    Text(
+        text = name,
+        style = MaterialTheme.typography.bodyLarge,
+        color = color,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layout = it },
+        modifier = modifier.drawWithContent {
+            drawContent()
+            layout?.takeIf { strikeProgress > 0f }?.let { text ->
+                repeat(text.lineCount) { line ->
+                    val y = (text.getLineTop(line) + text.getLineBottom(line)) / 2
+                    val start = text.getLineLeft(line)
+                    drawLine(
+                        color = color,
+                        start = Offset(start, y),
+                        end = Offset(start + (text.getLineRight(line) - start) * strikeProgress, y),
+                        strokeWidth = 1.5.dp.toPx()
                     )
                 }
             }
         }
+    )
+}
+
+internal fun formatQuantity(quantity: Double): String =
+    if (quantity == 0.0) "" else BigDecimal.valueOf(quantity).stripTrailingZeros().toPlainString()
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+fun GroceryItemRowPreview() {
+    BuyBuddiesTheme {
+        GroceryItemRow(
+            groceryListItem = GroceryListItem(name = "Milk", quantity = 2.0, unit = MeasurementUnit.LITER),
+            onCheckedChange = {},
+            onClick = {}
+        )
     }
 }

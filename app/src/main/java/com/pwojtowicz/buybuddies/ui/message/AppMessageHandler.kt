@@ -2,6 +2,7 @@ package com.pwojtowicz.buybuddies.ui.message
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -14,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,7 +45,7 @@ fun AppMessageHandler(
         }
     }
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier.statusBarsPadding()) {
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
@@ -54,12 +54,12 @@ fun AppMessageHandler(
         ) { data ->
             Snackbar(
                 snackbarData = data,
-                containerColor = when (message) {
-                    is AppMessage.Error -> Color.Red.copy(alpha = 0.8f)
-                    is AppMessage.Success -> Color.Green.copy(alpha = 0.8f)
-                    is AppMessage.Info -> MaterialTheme.colorScheme.primary
-                    null -> MaterialTheme.colorScheme.primary
-                }
+                containerColor = if (message is AppMessage.Error) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.inverseSurface,
+                contentColor = if (message is AppMessage.Error) MaterialTheme.colorScheme.onError
+                    else MaterialTheme.colorScheme.inverseOnSurface,
+                actionColor = if (message is AppMessage.Error) MaterialTheme.colorScheme.onError
+                    else MaterialTheme.colorScheme.inversePrimary
             )
         }
     }

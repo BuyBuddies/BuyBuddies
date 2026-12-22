@@ -2,6 +2,7 @@ package com.pwojtowicz.buybuddies.data.dao
 
 import androidx.room.*
 import com.pwojtowicz.buybuddies.data.entity.GroceryListItem
+import com.pwojtowicz.buybuddies.data.entity.GroceryListProgress
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -11,6 +12,14 @@ interface GroceryListItemDao {
 
     @Query("SELECT * FROM grocery_items WHERE listId = :listId AND deletedAt IS NULL")
     fun getByListId(listId: String): Flow<List<GroceryListItem>>
+
+    @Query("""
+        SELECT listId, SUM(purchaseStatus = 'PURCHASED') AS purchasedCount, COUNT(*) AS totalCount
+        FROM grocery_items
+        WHERE deletedAt IS NULL
+        GROUP BY listId
+    """)
+    fun getProgressByList(): Flow<List<GroceryListProgress>>
 
     @Query("SELECT * FROM grocery_items WHERE id = :id")
     fun getById(id: String): Flow<GroceryListItem>

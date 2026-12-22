@@ -1,16 +1,15 @@
 package com.pwojtowicz.buybuddies.ui.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -26,9 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_input_clr_light
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchInputBar(
     isExpanded: Boolean = true,
@@ -42,34 +39,27 @@ fun SearchInputBar(
     TextField(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(
-                onClick = {  }
-            )
-            .height(56.dp)
-            .padding(horizontal = 16.dp),
-        colors = TextFieldDefaults.textFieldColors(
-            containerColor = bb_theme_input_clr_light,
-            cursorColor = Color.Black,
+            .padding(horizontal = 16.dp)
+            .heightIn(min = 56.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            unfocusedTextColor = Color.Black,
-            focusedTextColor = Color.Black,
+            unfocusedIndicatorColor = Color.Transparent
         ),
         shape = RoundedCornerShape(50),
-        placeholder = { Text(text = "Search", color = Color.Gray) },
+        placeholder = { Text(text = "Search lists") },
         singleLine = true,
         value = searchText,
         onValueChange = { newText ->
             searchText = newText
             onSearchInput(newText)
         },
-        trailingIcon = {
+        leadingIcon = {
             Icon(
                 imageVector = Icons.Filled.Search,
-                contentDescription = "Search",
-                tint = Color.Gray
+                contentDescription = null
             )
-
         },
         keyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(

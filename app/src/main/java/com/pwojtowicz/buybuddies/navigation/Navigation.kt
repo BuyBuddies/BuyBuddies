@@ -1,16 +1,21 @@
 package com.pwojtowicz.buybuddies.navigation
 
-import com.pwojtowicz.buybuddies.ui.screens.auth.LoginScreen
 import android.app.Activity.RESULT_OK
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
@@ -26,24 +31,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navigation
 import com.pwojtowicz.buybuddies.navigation.menu.BottomMenu
 import com.pwojtowicz.buybuddies.navigation.menu.menudrawer.MenuDrawer
 import com.pwojtowicz.buybuddies.ui.components.connectivity.ConnectivityBanner
+import com.pwojtowicz.buybuddies.ui.screens.auth.LoginScreen
 import com.pwojtowicz.buybuddies.ui.screens.depots.DepotsScreen
 import com.pwojtowicz.buybuddies.ui.screens.grocerylist.GroceryListScreen
 import com.pwojtowicz.buybuddies.ui.screens.home.HomeScreen
 import com.pwojtowicz.buybuddies.ui.screens.homes.HomesScreen
+import com.pwojtowicz.buybuddies.ui.screens.info.InfoScreen
 import com.pwojtowicz.buybuddies.ui.screens.notifications.NotificationScreen
 import com.pwojtowicz.buybuddies.ui.screens.profile.ProfileScreen
 import com.pwojtowicz.buybuddies.ui.screens.scanner.ScannerScreen
 import com.pwojtowicz.buybuddies.ui.screens.settings.SettingsScreen
+import com.pwojtowicz.buybuddies.ui.screens.types.TypesScreen
+import com.pwojtowicz.buybuddies.ui.theme.Motion
 import com.pwojtowicz.buybuddies.viewmodel.AuthViewModel
 import com.pwojtowicz.buybuddies.viewmodel.ConnectivityViewModel
 import kotlinx.coroutines.launch
@@ -68,18 +79,78 @@ fun Navigation(
         return
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        ConnectivityBanner(isConnected = isConnected)
+    val currentEntry by navController.currentBackStackEntryAsState()
+    val showMenus = currentEntry?.destination?.route.let { it != null && it !in authRoutes }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val coroutineScope = rememberCoroutineScope()
 
-        NavHost(
-            navController = navController,
-            startDestination = if(signInState.isSignedIn || signInState.isGuestMode) NavRoute.Main.route else NavRoute.Auth.route
-        ) {
-            authNavigation(navController)
-            mainNavigation(navController)
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = showMenus,
+        drawerContent = {
+            currentEntry?.takeIf { showMenus }?.let { entry ->
+                MenuDrawer(
+                    navController = navController,
+                    drawerState = drawerState,
+                    authViewModel = hiltViewModel(entry)
+                )
+            }
+        }
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            ConnectivityBanner(isConnected = isConnected)
+
+            // The bars sit outside the NavHost, so they stay still while screens animate
+            Scaffold(
+                // The offline banner already covers the status bar, so screens must not pad for it again
+                modifier = if (isConnected) Modifier else Modifier.consumeWindowInsets(WindowInsets.statusBars),
+                // Screens without the bottom bar draw behind the system navigation bar themselves
+                contentWindowInsets = WindowInsets.statusBars,
+                bottomBar = {
+                    AnimatedVisibility(
+                        visible = showMenus && currentEntry?.isGroceryList() != true,
+                        enter = expandVertically(Motion.standard(), expandFrom = Alignment.Top),
+                        exit = shrinkVertically(Motion.standard(), shrinkTowards = Alignment.Top)
+                    ) {
+                        BottomMenu(
+                            navController = navController,
+                            coroutineScope = coroutineScope,
+                            drawerState = drawerState
+                        )
+                    }
+                }
+            ) { paddingValues ->
+                NavHost(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues)
+                        .consumeWindowInsets(paddingValues),
+                    navController = navController,
+                    startDestination = if(signInState.isSignedIn || signInState.isGuestMode) NavRoute.Main.route else NavRoute.Auth.route,
+                    enterTransition = { if (targetState.isGroceryList()) Motion.detailEnter else Motion.tabEnter },
+                    exitTransition = { if (targetState.isGroceryList()) Motion.parentExit else Motion.tabExit },
+                    popEnterTransition = { if (initialState.isGroceryList()) Motion.parentEnter else Motion.tabEnter },
+                    popExitTransition = { if (initialState.isGroceryList()) Motion.detailExit else Motion.tabExit }
+                ) {
+                    authNavigation(navController)
+                    mainNavigation(navController)
+                }
+            }
         }
     }
 }
+
+private const val GROCERY_LIST_ID = "groceryListId"
+
+private val groceryListRoute = "${NavItems.GroceryList.route}/{$GROCERY_LIST_ID}"
+
+private val authRoutes = setOf(
+    NavItems.Login.route,
+    NavItems.Register.route,
+    NavItems.ForgotPassword.route
+)
+
+private fun NavBackStackEntry.isGroceryList() = destination.route == groceryListRoute
 
 private fun NavGraphBuilder.authNavigation(
     navController: NavHostController
@@ -105,78 +176,21 @@ private fun NavGraphBuilder.mainNavigation(
         startDestination = NavItems.Main.route,
         route = NavRoute.Main.route
     ) {
-        composable(NavItems.Main.route) {
-            MainContent(
+        composable(NavItems.Main.route) { HomeScreen(navController = navController) }
+        composable(groceryListRoute) { backStackEntry ->
+            GroceryListScreen(
+                groceryListId = backStackEntry.arguments?.getString(GROCERY_LIST_ID) ?: "",
                 navController = navController
-            ) { paddingValues ->
-                HomeScreen(
-                    paddingValues = paddingValues,
-                    navController = navController
-                )
-            }
+            )
         }
-
-        composable("${NavItems.GroceryList.route}/{groceryListId}") { backStackEntry ->
-            val groceryListId = backStackEntry.arguments?.getString("groceryListId") ?: ""
-            MainContent(
-                navController = navController
-            ) { paddingValues ->
-                GroceryListScreen(
-                    groceryListId = groceryListId,
-                    paddingValues = paddingValues,
-                    navController = navController
-                )
-            }
-        }
-
-        composable(NavItems.Profile.route) {
-            MainContent(
-                navController = navController
-            ) { paddingValues ->
-                ProfileScreen(
-                    paddingValues = paddingValues,
-                    navController = navController
-                )
-            }
-        }
-
-        composable(NavItems.Settings.route) {
-            MainContent(
-                navController = navController
-            ) {
-                SettingsScreen()
-            }
-        }
-
-        composable(NavItems.Notification.route) {
-            MainContent(
-                navController = navController
-            ) {
-                NotificationScreen()
-            }
-        }
-
-        composable(NavItems.Scanner.route) {
-            MainContent(
-                navController = navController
-            ) {
-                ScannerScreen()
-            }
-        }
-        composable(NavItems.Depot.route) {
-            MainContent(
-                navController = navController
-            ) {
-                DepotsScreen()
-            }
-        }
-        composable(NavItems.Home.route) {
-            MainContent(
-                navController = navController
-            ) {
-                HomesScreen()
-            }
-        }
+        composable(NavItems.Profile.route) { ProfileScreen(navController = navController) }
+        composable(NavItems.Settings.route) { SettingsScreen() }
+        composable(NavItems.Notification.route) { NotificationScreen() }
+        composable(NavItems.Scanner.route) { ScannerScreen() }
+        composable(NavItems.Depot.route) { DepotsScreen() }
+        composable(NavItems.Home.route) { HomesScreen() }
+        composable(NavItems.Type.route) { TypesScreen() }
+        composable(NavItems.Info.route) { InfoScreen() }
     }
 }
 
@@ -246,38 +260,6 @@ fun AuthContent(
         }
     )
 }
-
-@Composable
-private fun MainContent(
-    navController: NavHostController,
-    content: @Composable (PaddingValues) -> Unit,
-) {
-    val coroutineScope = rememberCoroutineScope()
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            MenuDrawer(
-                navController = navController,
-                drawerState = drawerState
-            )
-        }
-    ) {
-        Scaffold(
-            bottomBar = {
-                BottomMenu(
-                    navController = navController,
-                    coroutineScope = coroutineScope,
-                    drawerState = drawerState
-                )
-            }
-        ) { paddingValues ->
-            content(paddingValues)
-        }
-    }
-}
-
 
 fun navigateToScreen(
     navController: NavHostController,

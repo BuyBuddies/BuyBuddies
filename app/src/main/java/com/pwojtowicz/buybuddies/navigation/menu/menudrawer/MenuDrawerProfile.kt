@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,13 +30,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.pwojtowicz.buybuddies.ui.components.user.ProfilePicture
 import com.pwojtowicz.buybuddies.ui.components.user.UsernameText
-import com.pwojtowicz.buybuddies.ui.theme.bb_theme_text_clr_light
 
 @Composable
 fun MenuDrawerProfile(
@@ -50,10 +48,10 @@ fun MenuDrawerProfile(
         Row (
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp, 15.dp)
                 .clickable {
                     if(!isGuestMode) { isExpanded = !isExpanded }
-                    else { onLogout() } },
+                    else { onLogout() } }
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -63,9 +61,7 @@ fun MenuDrawerProfile(
                 ProfilePicture(height = 40.dp, width = 40.dp)
                 Spacer(modifier = Modifier.width(10.dp))
                 UsernameText(
-                    fontSize = 20.sp,
-                    username = username,
-                    textColor = bb_theme_text_clr_light
+                    username = username
                 )
             }
 
@@ -76,7 +72,7 @@ fun MenuDrawerProfile(
                     modifier = Modifier
                         .size(24.dp)
                         .clip(CircleShape)
-                        .background(Color.LightGray.copy(alpha = 0.2f))
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f))
                         .padding(4.dp)
                 )
             }

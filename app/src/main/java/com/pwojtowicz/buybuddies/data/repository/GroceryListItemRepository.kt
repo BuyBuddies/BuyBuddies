@@ -10,14 +10,14 @@ import com.pwojtowicz.buybuddies.data.dto.GroceryListItemDTO
 import com.pwojtowicz.buybuddies.data.entity.GroceryList
 import com.pwojtowicz.buybuddies.data.entity.GroceryListItem
 import com.pwojtowicz.buybuddies.data.entity.GroceryListLabel
+import com.pwojtowicz.buybuddies.data.entity.GroceryListProgress
 import com.pwojtowicz.buybuddies.data.enums.MeasurementUnit
 import com.pwojtowicz.buybuddies.data.enums.SyncStatus
 import com.pwojtowicz.buybuddies.utility.toEpochMillis
 import com.pwojtowicz.buybuddies.utility.toIsoString
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
-import retrofit2.HttpException
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import retrofit2.HttpException
 
 class GroceryListItemRepository @Inject constructor(
     private val groceryListDao: GroceryListDao,
@@ -170,6 +170,8 @@ class GroceryListItemRepository @Inject constructor(
 
     fun getAllGroceryItemsByListId(listId: String): Flow<List<GroceryListItem>> =
         groceryListItemDao.getByListId(listId)
+
+    fun getProgressByList(): Flow<List<GroceryListProgress>> = groceryListItemDao.getProgressByList()
 
     suspend fun updateGroceryItem(groceryListItem: GroceryListItem) =
         groceryListItemDao.update(groceryListItem)
