@@ -1,6 +1,7 @@
 package com.pwojtowicz.buybuddies.data.api
 
 import com.pwojtowicz.buybuddies.data.dto.GroceryListDTO
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -26,7 +27,7 @@ interface GroceryListApiService {
     ): GroceryListDTO
 
     @DELETE("api/grocery-lists/{id}")
-    suspend fun deleteGroceryList(@Path("id") id: String)
+    suspend fun deleteGroceryList(@Path("id") id: String): Response<Unit>
 
     @POST("api/grocery-lists/{listId}/members/{memberUserId}")
     suspend fun addMember(

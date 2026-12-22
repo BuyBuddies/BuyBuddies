@@ -10,6 +10,8 @@ import com.pwojtowicz.buybuddies.data.dao.GroceryListItemDao
 import com.pwojtowicz.buybuddies.data.dao.GroceryListLabelDao
 import com.pwojtowicz.buybuddies.data.dao.HomeDao
 import com.pwojtowicz.buybuddies.data.dao.UserDao
+import com.pwojtowicz.buybuddies.data.network.sync.DataSyncManager
+import com.pwojtowicz.buybuddies.data.network.sync.SyncLock
 import com.pwojtowicz.buybuddies.data.repository.GroceryListItemRepository
 import com.pwojtowicz.buybuddies.data.repository.GroceryListRepository
 import com.pwojtowicz.buybuddies.data.repository.HomeRepository
@@ -49,14 +51,16 @@ object RepositoryModule {
         authClient: AuthorizationClient,
         groceryListApiService: GroceryListApiService,
         groceryListDao: GroceryListDao,
-        groceryListItemDao: GroceryListItemDao,
-        guestModeManager: GuestModeManager
+        guestModeManager: GuestModeManager,
+        dataSyncManager: DataSyncManager,
+        syncLock: SyncLock
     ): GroceryListRepository = GroceryListRepository(
         authClient,
         groceryListApiService,
         groceryListDao,
-        groceryListItemDao,
-        guestModeManager
+        guestModeManager,
+        dataSyncManager,
+        syncLock
     )
 
     @Provides
@@ -66,12 +70,16 @@ object RepositoryModule {
         groceryListItemDao: GroceryListItemDao,
         groceryListLabelDao: GroceryListLabelDao,
         groceryListItemApiService: GroceryListItemApiService,
-        guestModeManager: GuestModeManager
+        guestModeManager: GuestModeManager,
+        dataSyncManager: DataSyncManager,
+        syncLock: SyncLock
     ): GroceryListItemRepository = GroceryListItemRepository(
         groceryListDao = groceryListDao,
         groceryListItemDao = groceryListItemDao,
         groceryListLabelDao = groceryListLabelDao,
         groceryListItemApiService = groceryListItemApiService,
-        guestModeManager = guestModeManager
+        guestModeManager = guestModeManager,
+        dataSyncManager = dataSyncManager,
+        syncLock = syncLock
     )
 }

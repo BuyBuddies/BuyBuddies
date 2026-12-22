@@ -13,11 +13,15 @@ import com.pwojtowicz.buybuddies.data.entity.GroceryListLabel
 import com.pwojtowicz.buybuddies.data.entity.GroceryListProgress
 import com.pwojtowicz.buybuddies.data.enums.MeasurementUnit
 import com.pwojtowicz.buybuddies.data.enums.SyncStatus
+import com.pwojtowicz.buybuddies.data.network.isRefusal
+import com.pwojtowicz.buybuddies.data.network.sync.DataSyncManager
+import com.pwojtowicz.buybuddies.data.network.sync.SyncLock
 import com.pwojtowicz.buybuddies.utility.toEpochMillis
 import com.pwojtowicz.buybuddies.utility.toIsoString
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 import java.io.IOException
 import javax.inject.Inject
@@ -27,14 +31,13 @@ class GroceryListItemRepository @Inject constructor(
     private val groceryListItemDao: GroceryListItemDao,
     private val groceryListLabelDao: GroceryListLabelDao,
     private val guestModeManager: GuestModeManager,
-    private val groceryListItemApiService: GroceryListItemApiService
+    private val groceryListItemApiService: GroceryListItemApiService,
+    private val dataSyncManager: DataSyncManager,
+    private val syncLock: SyncLock
 ) {
     companion object {
         private const val TAG = "GroceryListItemRepository"
     }
-
-    /** Lets one request sequence run at a time, so that a refresh can't overtake an edit. */
-    private val syncMutex = Mutex()
 
     // ### Grocery List Operations ###
 
@@ -62,14 +65,19 @@ class GroceryListItemRepository @Inject constructor(
 
         Log.i(TAG, "Fetching items for list $listId")
         try {
-            syncMutex.withLock {
-                var remoteItems = groceryListItemApiService.getItemsByList(listId)
+            syncLock.withLock {
+                val remoteListId = remoteListIdOf(listId)
+                if (remoteListId == null) {
+                    Log.d(TAG, "List $listId is not on the server yet")
+                    return@withLock
+                }
+                var remoteItems = groceryListItemApiService.getItemsByList(remoteListId)
                 val unsynced = groceryListItemDao.getUnsynced(listId)
                 if (unsynced.isNotEmpty()) {
-                    unsynced.forEach { pushUnsynced(it, remoteItems) }
-                    remoteItems = groceryListItemApiService.getItemsByList(listId)
+                    unsynced.forEach { pushUnsynced(it, remoteListId, remoteItems) }
+                    remoteItems = groceryListItemApiService.getItemsByList(remoteListId)
                 }
-                groceryListItemDao.syncItems(listId, remoteItems.map { it.toEntity() })
+                groceryListItemDao.syncItems(listId, remoteItems.map { it.toEntity(listId) })
                 Log.i(TAG, "Synced ${remoteItems.size} items for list $listId")
             }
         } catch (e: Exception) {
@@ -78,99 +86,117 @@ class GroceryListItemRepository @Inject constructor(
         }
     }
 
-    /** Sends changes that were made offline, in every list that has some. */
-    suspend fun syncUnsentItems() {
+    /**
+     * Sends unsent changes and loads the items of every list, so that lists can be opened offline
+     * even if they never were before. Call it after the lists themselves were synced.
+     */
+    suspend fun syncAllItems() {
         if (guestModeManager.isGuestMode()) return
-        groceryListItemDao.getListIdsWithUnsyncedItems().forEach { fetchGroceryItemsByListId(it) }
+        groceryListDao.getAllWithRemoteId().filterNot { it.isDeleted() }.forEach { list ->
+            try {
+                fetchGroceryItemsByListId(list.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalStateException) {
+                Log.e(TAG, "Skipping list ${list.id}, the server rejected it", e)
+            }
+        }
     }
 
+    suspend fun hasUnsentItems(): Boolean =
+        !guestModeManager.isGuestMode() && groceryListItemDao.hasUnsyncedItems()
+
+    /** Null while the list only exists on this device. */
+    private suspend fun remoteListIdOf(listId: String): String? =
+        groceryListDao.getById(listId)?.takeUnless { it.isDeleted() }?.remoteId
+
     /** Skips an item that the server rejects, so that it can't block the others. */
-    private suspend fun pushUnsynced(item: GroceryListItem, remoteItems: List<GroceryListItemDTO>) {
+    private suspend fun pushUnsynced(
+        item: GroceryListItem,
+        remoteListId: String,
+        remoteItems: List<GroceryListItemDTO>
+    ) {
         try {
             when {
-                item.isDeleted() -> pushDelete(item)
-                item.isLocalOnly() -> {
-                    // The server may have the item already, if only its answer got lost
-                    val existing = remoteItems.find { it.groceryItemName == item.name }
-                    val serverId = existing?.id ?: groceryListItemApiService.createListItem(item.toDto(id = "")).id
-                    if (existing != null) {
-                        groceryListItemApiService.createOrUpdateGroceryListItem(item.toDto(id = serverId))
-                    }
-                    groceryListItemDao.adoptServerId(item, serverId)
-                }
-                else -> pushUpdate(item)
+                item.isDeleted() -> pushDelete(item, remoteListId)
+                item.isLocalOnly() -> pushCreate(item, remoteListId, remoteItems)
+                else -> pushUpdate(item, remoteListId)
             }
         } catch (e: HttpException) {
             Log.e(TAG, "Server rejected item ${item.id}", e)
         }
     }
 
-    private suspend fun pushUpdate(item: GroceryListItem) {
-        groceryListItemApiService.createOrUpdateGroceryListItem(item.toDto())
+    private suspend fun pushCreate(
+        item: GroceryListItem,
+        remoteListId: String,
+        remoteItems: List<GroceryListItemDTO>
+    ) {
+        // The server may have the item already, if only its answer got lost
+        val existing = remoteItems.find { it.groceryItemName == item.name }
+        // Stopping between sending and saving the id would create the item twice
+        val serverId = withContext(NonCancellable) {
+            val serverId = if (existing != null) {
+                groceryListItemApiService.createOrUpdateGroceryListItem(item.toDto(remoteListId, id = existing.id))
+                existing.id
+            } else {
+                groceryListItemApiService.createListItem(item.toDto(remoteListId, id = "")).id
+            }
+            val isKept = groceryListItemDao.adoptServerId(item, serverId)
+            if (!isKept && existing == null) pushDelete(item.copy(id = serverId), remoteListId)
+            serverId
+        }
+        // The user may have edited the item while it was being created
+        groceryListItemDao.findById(serverId)?.takeIf { it.needsSync() }?.let { pushUpdate(it, remoteListId) }
+    }
+
+    private suspend fun pushUpdate(item: GroceryListItem, remoteListId: String) {
+        groceryListItemApiService.createOrUpdateGroceryListItem(item.toDto(remoteListId))
         groceryListItemDao.markSynced(item.id, item.updatedAt)
     }
 
-    private suspend fun pushDelete(item: GroceryListItem) {
-        val response = groceryListItemApiService.deleteGroceryItem(item.toDto())
+    private suspend fun pushDelete(item: GroceryListItem, remoteListId: String) {
+        val response = groceryListItemApiService.deleteGroceryItem(item.toDto(remoteListId))
         // 404 means that it is already gone
         if (!response.isSuccessful && response.code() != 404) throw HttpException(response)
         groceryListItemDao.delete(item)
     }
 
-    suspend fun fetchGroceryListItems() {
-        Log.i(TAG, "Fetching all user grocery items")
-
-        if (guestModeManager.isGuestMode()) {
-            Log.d(TAG, "Guest mode: using local items only")
-            return
-        }
-
-        try {
-            val remoteItems = groceryListItemApiService.getListItemByUser()
-            Log.d(TAG, "Received ${remoteItems.size} items from remote")
-
-            // Group by listId and sync each list separately (scoped delete)
-            remoteItems.groupBy { it.groceryListId }.forEach { (listId, dtos) ->
-                val entities = dtos.map { it.toEntity() }
-                groceryListItemDao.syncItems(listId, entities)
-            }
-            Log.i(TAG, "Synced items across ${remoteItems.groupBy { it.groceryListId }.size} lists")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error fetching grocery list items", e)
-            throw handleApiError(e)
-        }
-    }
-
+    /** Saves the item on this device first. If the server can't take it now, it is sent on the next sync. */
     suspend fun createGroceryListItem(groceryListItem: GroceryListItem): String {
         Log.i(TAG, "Creating item in list ${groceryListItem.listId}")
 
         try {
             validateGroceryListItem(groceryListItem)?.let { throw it }
 
-            if (guestModeManager.isGuestMode()) {
-                Log.d(TAG, "Guest mode: Creating item locally only")
-                groceryListItemDao.insert(groceryListItem)
-                return groceryListItem.id
-            }
-
-            return syncMutex.withLock {
-                val saved = try {
-                    val created = groceryListItemApiService.createListItem(groceryListItem.toDto(id = ""))
-                    groceryListItem.copy(
-                        id = created.id,
-                        syncStatus = SyncStatus.SYNCED,
-                        syncedAt = System.currentTimeMillis()
-                    )
-                } catch (e: IOException) {
-                    Log.w(TAG, "Server not reachable, the new item will be sent later", e)
-                    groceryListItem.copy(syncStatus = SyncStatus.LOCAL_ONLY)
-                }
-                groceryListItemDao.insert(saved)
-                saved.id
-            }
+            groceryListItemDao.insert(groceryListItem.copy(syncStatus = SyncStatus.LOCAL_ONLY))
+            if (!guestModeManager.isGuestMode()) sendNewItem(groceryListItem.id)
+            return groceryListItem.id
         } catch (e: Exception) {
             Log.e(TAG, "Error creating grocery list item", e)
             throw handleApiError(e)
+        }
+    }
+
+    private suspend fun sendNewItem(itemId: String) {
+        try {
+            syncLock.withLock {
+                // Read again: a sync may have sent it while this waited, and then it has another id
+                val item = groceryListItemDao.findById(itemId) ?: return@withLock
+                // The sync that creates the list sends its items too
+                val remoteListId = remoteListIdOf(item.listId) ?: return@withLock
+                pushCreate(item, remoteListId, groceryListItemApiService.getItemsByList(remoteListId))
+            }
+        } catch (e: IOException) {
+            Log.w(TAG, "Server not reachable, the new item will be sent later", e)
+            dataSyncManager.requestImmediateSync()
+        } catch (e: HttpException) {
+            if (e.isRefusal()) {
+                groceryListItemDao.findById(itemId)?.let { groceryListItemDao.delete(it) }
+                throw e
+            }
+            Log.w(TAG, "Server can't take the new item now, it will be sent later", e)
+            dataSyncManager.requestImmediateSync()
         }
     }
 
@@ -188,9 +214,12 @@ class GroceryListItemRepository @Inject constructor(
         if (guestModeManager.isGuestMode() || updated.isLocalOnly()) return
 
         try {
-            syncMutex.withLock { pushUpdate(updated) }
+            syncLock.withLock {
+                remoteListIdOf(updated.listId)?.let { pushUpdate(updated, it) }
+            }
         } catch (e: IOException) {
             Log.w(TAG, "Server not reachable, item ${updated.id} will be sent later", e)
+            dataSyncManager.requestImmediateSync()
         } catch (e: Exception) {
             Log.e(TAG, "Error updating remote item", e)
             throw handleApiError(e)
@@ -220,9 +249,12 @@ class GroceryListItemRepository @Inject constructor(
         val deleted = stored.copy(deletedAt = now, updatedAt = now, syncStatus = SyncStatus.PENDING)
         groceryListItemDao.update(deleted)
         try {
-            syncMutex.withLock { pushDelete(deleted) }
+            syncLock.withLock {
+                remoteListIdOf(deleted.listId)?.let { pushDelete(deleted, it) }
+            }
         } catch (e: IOException) {
             Log.w(TAG, "Server not reachable, item ${deleted.id} will be deleted there later", e)
+            dataSyncManager.requestImmediateSync()
         } catch (e: Exception) {
             Log.e(TAG, "Error deleting grocery item", e)
             groceryListItemDao.update(stored)
@@ -248,9 +280,9 @@ class GroceryListItemRepository @Inject constructor(
         else -> null
     }
 
-    private fun GroceryListItem.toDto(id: String = this.id) = GroceryListItemDTO(
+    private fun GroceryListItem.toDto(remoteListId: String, id: String = this.id) = GroceryListItemDTO(
         id = id,
-        groceryListId = listId,
+        groceryListId = remoteListId,
         groceryItemName = name,
         quantity = quantity,
         unit = unit.name,
@@ -259,9 +291,9 @@ class GroceryListItemRepository @Inject constructor(
         updatedAt = updatedAt.toIsoString()
     )
 
-    private fun GroceryListItemDTO.toEntity(): GroceryListItem = GroceryListItem(
+    private fun GroceryListItemDTO.toEntity(listId: String): GroceryListItem = GroceryListItem(
         id = id.ifBlank { java.util.UUID.randomUUID().toString() },
-        listId = groceryListId,
+        listId = listId,
         name = groceryItemName,
         quantity = quantity,
         unit = MeasurementUnit.entries.firstOrNull { it.name == unit } ?: MeasurementUnit.PIECE,

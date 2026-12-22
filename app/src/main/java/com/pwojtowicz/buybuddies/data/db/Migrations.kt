@@ -31,3 +31,11 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
         db.execSQL("CREATE INDEX `index_grocery_lists_ownerId` ON `grocery_lists` (`ownerId`)")
     }
 }
+
+/** Adds the server's id of a list. Until now, synced lists used it as their local id. */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE grocery_lists ADD COLUMN remoteId TEXT")
+        db.execSQL("UPDATE grocery_lists SET remoteId = id WHERE syncStatus = 'SYNCED'")
+    }
+}

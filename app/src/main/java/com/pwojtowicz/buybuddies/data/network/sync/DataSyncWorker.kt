@@ -26,10 +26,9 @@ class DataSyncWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         return try {
             groceryListRepository.fetchUserLists()
-            groceryListItemRepository.syncUnsentItems()
+            groceryListItemRepository.syncAllItems()
 //            homeRepository.fetchData()
 //            userRepository.fetchUserData()
-//            groceryListItemRepository.fetchGroceryListItems()
 
             Result.success()
         } catch (e: Exception) {

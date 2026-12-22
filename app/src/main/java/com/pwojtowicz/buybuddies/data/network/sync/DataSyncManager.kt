@@ -45,6 +45,7 @@ class DataSyncManager @Inject constructor(
         )
     }
 
+    /** Runs as soon as there is a connection, even if the app is closed by then. */
     fun requestImmediateSync() {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)

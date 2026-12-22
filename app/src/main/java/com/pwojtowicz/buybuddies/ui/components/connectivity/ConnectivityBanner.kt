@@ -27,7 +27,7 @@ fun ConnectivityBanner(
         modifier = modifier
     ) {
         Text(
-            text = "You're offline",
+            text = "You're offline. Changes are saved on this phone.",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onError,
             textAlign = TextAlign.Center,

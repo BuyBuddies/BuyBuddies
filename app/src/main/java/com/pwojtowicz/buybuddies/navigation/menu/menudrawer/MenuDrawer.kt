@@ -12,9 +12,14 @@ import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -24,6 +29,8 @@ import androidx.navigation.compose.rememberNavController
 import com.pwojtowicz.buybuddies.navigation.NavItems
 import com.pwojtowicz.buybuddies.navigation.NavRoute
 import com.pwojtowicz.buybuddies.navigation.navigateToScreen
+import com.pwojtowicz.buybuddies.ui.components.BBDialog
+import com.pwojtowicz.buybuddies.ui.components.DialogAction
 import com.pwojtowicz.buybuddies.viewmodel.AuthViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -37,6 +44,27 @@ fun MenuDrawer(
     val coroutineScope = rememberCoroutineScope()
     val currentUser = authViewModel.getCurrentUser()
     val isGuestMode = authViewModel.isGuestMode()
+    var showUnsentWarning by remember { mutableStateOf(false) }
+
+    fun signOut() {
+        authViewModel.signOut()
+        navController.navigate(NavRoute.Auth.route) {
+            popUpTo(NavRoute.Main.route) { inclusive = true }
+        }
+    }
+
+    if (showUnsentWarning) {
+        BBDialog(
+            title = "Sign out and lose changes?",
+            onDismiss = { showUnsentWarning = false },
+            confirm = DialogAction("Sign out", isDestructive = true) {
+                showUnsentWarning = false
+                signOut()
+            }
+        ) {
+            Text("Some changes aren't synced yet. Signing out deletes them from this phone.")
+        }
+    }
 
     Surface(
         modifier = Modifier
@@ -52,9 +80,8 @@ fun MenuDrawer(
         ) {
             MenuDrawerProfile(
                 onLogout = {
-                    authViewModel.signOut()
-                    navController.navigate(NavRoute.Auth.route) {
-                        popUpTo(NavRoute.Main.route) { inclusive = true }
+                    coroutineScope.launch {
+                        if (authViewModel.sendUnsentChanges()) signOut() else showUnsentWarning = true
                     }
                 },
                 onNavToProfile = {
@@ -66,10 +93,7 @@ fun MenuDrawer(
                             coroutineScope
                         )
                     } else {
-                        authViewModel.signOut()
-                        navController.navigate(NavRoute.Auth.route) {
-                            popUpTo(NavRoute.Main.route) { inclusive = true }
-                        }
+                        signOut()
                     }
                 },
                 isGuestMode = isGuestMode,
