@@ -63,6 +63,15 @@ interface GroceryListDao {
     @Query("DELETE FROM grocery_lists WHERE ownerId = :ownerId")
     suspend fun deleteAllByOwnerId(ownerId: String)
 
+    /** Keeps the lists of [ownerId] and of the local guest, whose user row has no Firebase account. */
+    @Query("""
+        DELETE FROM grocery_lists
+        WHERE ownerId IS NOT NULL
+          AND ownerId != :ownerId
+          AND ownerId NOT IN (SELECT id FROM users WHERE firebaseUid IS NULL OR firebaseUid = :ownerId)
+    """)
+    suspend fun deleteListsOfOtherAccounts(ownerId: String)
+
     @Query("DELETE FROM grocery_lists")
     suspend fun deleteAll()
 

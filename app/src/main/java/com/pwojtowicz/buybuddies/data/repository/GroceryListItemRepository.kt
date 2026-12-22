@@ -87,7 +87,7 @@ class GroceryListItemRepository @Inject constructor(
     }
 
     suspend fun createGroceryListItem(groceryListItem: GroceryListItem): String {
-        Log.i(TAG, "Creating item: ${groceryListItem.name}")
+        Log.i(TAG, "Creating item in list ${groceryListItem.listId}")
 
         try {
             validateGroceryListItem(groceryListItem)?.let { throw it }

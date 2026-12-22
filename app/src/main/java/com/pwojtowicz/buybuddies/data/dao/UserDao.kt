@@ -17,6 +17,12 @@ interface UserDao {
     @Query("SELECT * FROM users WHERE firebaseUid = :firebaseUid")
     suspend fun getByFirebaseUid(firebaseUid: String): User?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM users WHERE firebaseUid IS NOT NULL AND firebaseUid != :firebaseUid)")
+    suspend fun hasOtherAccounts(firebaseUid: String): Boolean
+
+    @Query("DELETE FROM users WHERE firebaseUid IS NOT NULL AND firebaseUid != :firebaseUid")
+    suspend fun deleteOtherAccounts(firebaseUid: String)
+
     @Query("SELECT * FROM users WHERE id = :id")
     suspend fun getById(id: String): User?
 

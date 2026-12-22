@@ -11,14 +11,15 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.pwojtowicz.buybuddies.R
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 
 class AuthorizationClient @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val oneTapClient: SignInClient
+    private val oneTapClient: SignInClient,
+    private val auth: FirebaseAuth
 ) {
-    private val auth = FirebaseAuth.getInstance()
 
     suspend fun signIn(): IntentSender? {
         Log.d("AuthClient", "Starting sign in process")
@@ -28,12 +29,10 @@ class AuthorizationClient @Inject constructor(
             Log.d("AuthClient", "Beginning sign in with request")
             oneTapClient.beginSignIn(request)
                 .await()
-                .also { Log.d("AuthClient", "Sign in result received: $it") }
         } catch (e: Exception) {
             Log.e("AuthClient", "Error during sign in", e)
             null
         }
-        Log.d("AuthClient", "Returning intent sender: ${result?.pendingIntent?.intentSender}")
         return result?.pendingIntent?.intentSender
     }
 
@@ -112,40 +111,18 @@ class AuthorizationClient @Inject constructor(
     }
 
     suspend fun signOut() {
+        // Firebase first: it is local and cannot be skipped by a Google Play services failure below
+        auth.signOut()
         try {
             oneTapClient.signOut().await()
-            auth.signOut()
-            context.clearFirebasePersistedData()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Error during sign out", e)
-        }
-    }
-
-    private fun Context.clearFirebasePersistedData() {
-        getSharedPreferences("com.google.firebase.auth.api.Store", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .apply()
-        getSharedPreferences("com.google.android.gms.signin", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .apply()
-        getSharedPreferences("DefaultPreferencesName", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .apply()
-
-        try {
-            context.deleteDatabase("webview.db")
-            context.deleteDatabase("webviewCache.db")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error clearing WebView data", e)
+            Log.w(TAG, "Could not clear the Google sign-in state", e)
         }
     }
 
     fun getSignedInUser(): UserData? = auth.currentUser?.let { user ->
-        Log.d(TAG, "Firebase current user: ${user.email}")
-
         UserData(
             firebaseUid = user.uid,
             username = user.displayName,

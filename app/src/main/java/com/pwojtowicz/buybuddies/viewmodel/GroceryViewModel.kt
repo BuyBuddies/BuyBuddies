@@ -196,7 +196,7 @@ class GroceryViewModel @Inject constructor(
       }
 
       val updatedItem = groceryItem.copy(purchaseStatus = updatedStatus)
-      Log.i(TAG, "Sending updated item: $updatedItem")
+      Log.i(TAG, "Sending updated item: ${updatedItem.id}")
 
       viewModelScope.launch {
          try {
