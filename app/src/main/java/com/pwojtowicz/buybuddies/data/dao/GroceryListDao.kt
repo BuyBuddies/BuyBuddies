@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import com.pwojtowicz.buybuddies.data.entity.GroceryList
 import kotlinx.coroutines.flow.Flow
 
@@ -81,10 +82,17 @@ interface GroceryListDao {
     @Query("DELETE FROM grocery_lists WHERE id = :groceryListId")
     suspend fun deleteById(groceryListId: String)
 
+    @Upsert
+    suspend fun upsertAll(groceryLists: List<GroceryList>)
+
+    @Query("SELECT id FROM grocery_lists WHERE ownerId = :ownerId")
+    suspend fun getIdsByOwnerId(ownerId: String): List<String>
+
+    /** Updates lists in place. Deleting and inserting them again would delete their items too. */
     @Transaction
     suspend fun syncLists(ownerId: String, lists: List<GroceryList>) {
-        deleteAllByOwnerId(ownerId)
-        insertAll(lists)
+        (getIdsByOwnerId(ownerId) - lists.map { it.id }.toSet()).forEach { deleteById(it) }
+        upsertAll(lists)
     }
 
     @Query("SELECT name FROM grocery_lists WHERE id = :groceryListId")

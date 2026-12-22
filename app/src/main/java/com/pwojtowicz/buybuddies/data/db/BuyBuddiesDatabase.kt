@@ -46,7 +46,7 @@ import com.pwojtowicz.buybuddies.data.entity.UserAvatar
         GroceryListItem::class,
         ItemCategory::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

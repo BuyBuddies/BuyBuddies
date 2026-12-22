@@ -49,11 +49,13 @@ object RepositoryModule {
         authClient: AuthorizationClient,
         groceryListApiService: GroceryListApiService,
         groceryListDao: GroceryListDao,
+        groceryListItemDao: GroceryListItemDao,
         guestModeManager: GuestModeManager
     ): GroceryListRepository = GroceryListRepository(
         authClient,
         groceryListApiService,
         groceryListDao,
+        groceryListItemDao,
         guestModeManager
     )
 
