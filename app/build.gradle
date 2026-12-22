@@ -11,6 +11,8 @@ def localPropsFile = rootProject.file('local.properties')
 if (localPropsFile.exists()) {
     localPropsFile.withInputStream { localProps.load(it) }
 }
+// .invalid never resolves (RFC 2606), so a missing setting cannot send tokens to someone else's server
+def prodBaseUrl = localProps.getProperty('BASE_URL_PROD', 'https://base-url-prod-not-set.invalid/')
 
 android {
     namespace 'com.pwojtowicz.buybuddies'
@@ -36,7 +38,7 @@ android {
         }
         prod {
             dimension "environment"
-            buildConfigField "String", "BASE_URL", "\"${localProps.getProperty('BASE_URL_PROD', 'https://your-production-api.com/')}\""
+            buildConfigField "String", "BASE_URL", "\"${prodBaseUrl}\""
         }
     }
 
@@ -71,6 +73,14 @@ android {
     }
 }
 
+tasks.matching { it.name ==~ /preProd.*Build/ }.configureEach {
+    doFirst {
+        if (!prodBaseUrl.startsWith('https://') || prodBaseUrl.contains('.invalid')) {
+            throw new GradleException('Set BASE_URL_PROD to an https:// URL in local.properties to build the prod flavor.')
+        }
+    }
+}
+
 dependencies {
     def composeVersion    = '1.6.1'
     def composeNavVersion = '2.7.7'
@@ -78,7 +88,7 @@ dependencies {
     def hiltVersion       = '2.50'
     def hiltAndroidXVersion = '1.1.0'
     def roomVersion       = '2.6.1'
-    def retrofitVersion   = '2.9.0'
+    def retrofitVersion   = '2.11.0'
     def firebaseBomVersion = '33.7.0'
     def composeBomVersion = '2024.06.00'
 
@@ -125,7 +135,7 @@ dependencies {
     // Networking
     implementation "com.squareup.retrofit2:retrofit:$retrofitVersion"
     implementation "com.squareup.retrofit2:converter-gson:$retrofitVersion"
-    implementation 'com.squareup.okhttp3:logging-interceptor:4.11.0'
+    implementation 'com.squareup.okhttp3:logging-interceptor:4.12.0'
 
     // Image loading
     implementation 'io.coil-kt:coil-compose:2.4.0'

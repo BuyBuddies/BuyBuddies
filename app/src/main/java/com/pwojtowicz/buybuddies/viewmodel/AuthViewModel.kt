@@ -11,6 +11,7 @@ import com.pwojtowicz.buybuddies.auth.SignInResult
 import com.pwojtowicz.buybuddies.auth.SignInState
 import com.pwojtowicz.buybuddies.auth.UserData
 import com.pwojtowicz.buybuddies.data.api.AuthApiService
+import com.pwojtowicz.buybuddies.data.db.LocalDataCleaner
 import com.pwojtowicz.buybuddies.data.dto.UserDTO
 import com.pwojtowicz.buybuddies.data.entity.User
 import com.pwojtowicz.buybuddies.data.network.sync.DataSyncManager
@@ -42,7 +43,8 @@ class AuthViewModel @Inject constructor(
     private val groceryListRepository: GroceryListRepository,
     private val messageHandler: MessageHandler,
     private val authApiService: AuthApiService,
-    private val dataSyncManager: DataSyncManager
+    private val dataSyncManager: DataSyncManager,
+    private val localDataCleaner: LocalDataCleaner
 ) : ViewModel() {
     private val _state = MutableStateFlow(SignInState())
     val state = _state.asStateFlow()
@@ -82,7 +84,7 @@ class AuthViewModel @Inject constructor(
         val currentUser = authClient.getSignedInUser()
         val isNewInstall = installManager.isNewInstall()
 
-        Log.d(TAG, "Checking sign in - User: ${currentUser?.email}, IsNewInstall: $isNewInstall")
+        Log.d(TAG, "Checking sign in - Signed in: ${currentUser != null}, IsNewInstall: $isNewInstall")
 
         if (isNewInstall && currentUser != null) {
             viewModelScope.launch {
@@ -92,9 +94,7 @@ class AuthViewModel @Inject constructor(
                         isSignInSuccessful = false
                     )}
 
-                    authClient.signOut()
-
-                    dataSyncManager.cancelSync()
+                    endSession()
 
                     Log.d(TAG, "Successfully signed out user on new install")
                 } catch (e: Exception) {
@@ -144,17 +144,10 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             setLoading(true)
             try {
-                if (result.data != null && guestModeManager.isGuestMode()) {
-                    try {
-                        groceryListRepository.migrateGuestDataToAuthenticatedUser(result.data.firebaseUid)
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Guest data migration failed, continuing sign-in", e)
-                    }
-                    guestModeManager.clearGuestMode()
-                }
-
                 processSignIn(result)
             } catch (e: Exception) {
+                // Otherwise the Firebase session survives and the next launch counts as signed in
+                authClient.signOut()
                 handleError(e)
             } finally {
                 setLoading(false)
@@ -168,7 +161,11 @@ class AuthViewModel @Inject constructor(
         }
 
         try {
+            // Before the guest migration: a rejected sign-in must leave the guest's lists alone
             val remoteUser = authenticateUser(result)
+            localDataCleaner.clearOtherAccounts(result.data.firebaseUid)
+            leaveGuestMode(result.data.firebaseUid)
+
             userRepository.saveUser(
                 User(
                     firebaseUid = remoteUser.firebaseUid,
@@ -176,7 +173,7 @@ class AuthViewModel @Inject constructor(
                     email = remoteUser.email
                 )
             )
-            Log.d(TAG, "Successfully saved user to local database: ${remoteUser.firebaseUid}")
+            Log.d(TAG, "Successfully saved user to local database")
 
             dataSyncManager.setupPeriodicSync()
             dataSyncManager.requestImmediateSync()
@@ -185,6 +182,26 @@ class AuthViewModel @Inject constructor(
         } catch (e: Exception) {
             Log.e(TAG, "Sign in error", e)
             throw e
+        }
+    }
+
+    private suspend fun leaveGuestMode(firebaseUid: String) {
+        if (!guestModeManager.isGuestMode()) return
+
+        try {
+            groceryListRepository.migrateGuestDataToAuthenticatedUser(firebaseUid)
+        } catch (e: Exception) {
+            Log.e(TAG, "Guest data migration failed, continuing sign-in", e)
+        }
+        guestModeManager.clearGuestMode()
+    }
+
+    /** Sync stops first, so it cannot write account data back after the wipe. */
+    private suspend fun endSession() {
+        dataSyncManager.cancelSync()
+        authClient.signOut()
+        if (!guestModeManager.isGuestMode()) {
+            localDataCleaner.clearAll()
         }
     }
 
@@ -206,10 +223,10 @@ class AuthViewModel @Inject constructor(
     )
 
     private suspend fun updateUser(userDTO: UserDTO, authService: AuthApiService): UserDTO {
-        Log.d(TAG, "Starting user update for UID: ${userDTO.firebaseUid}")
+        Log.d(TAG, "Starting user update ")
         return try {
             val updatedUser = authService.updateUserData(userDTO)
-            Log.d(TAG, "Update successful, received: $updatedUser")
+            Log.d(TAG, "Update successful")
             updatedUser
         } catch (e: Exception) {
             when (e) {
@@ -240,8 +257,7 @@ class AuthViewModel @Inject constructor(
                     guestModeManager.clearGuestMode()
                     Log.d(TAG, "Guest user signed out")
                 } else {
-                    authClient.signOut()
-                    dataSyncManager.cancelSync()
+                    endSession()
                 }
                 resetState()
             } catch (e: Exception) {

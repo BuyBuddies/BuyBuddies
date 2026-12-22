@@ -8,24 +8,18 @@ import okhttp3.Response
 import javax.inject.Inject
 
 class TokenInterceptor @Inject constructor(
-    private val authClient: AuthorizationClient,
-    private val guestModeManager: GuestModeManager
+    private val authClient: AuthorizationClient
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
-        val originalRequest  = chain.request()
+        val originalRequest = chain.request()
 
-        // For guest user proceed without adding auth token
-        if (guestModeManager.isGuestMode()) {
-            Log.d(TAG, "User in guest mode, proceeding without token")
-            return chain.proceed(originalRequest)
-        }
+        // Guests have no Firebase user, so their requests go out without a token
+        val response = makeRequestWithToken(chain, originalRequest)
 
-        var response = makeRequestWithToken(chain, originalRequest)
-
-        if (response.code == 401) {
+        if (response.code == 401 && response.request.header(AUTHORIZATION) != null) {
             Log.d(TAG, "Got 401, refreshing token and retrying")
             response.close()
-            response = makeRequestWithToken(chain, originalRequest, forceRefresh = true)
+            return makeRequestWithToken(chain, originalRequest, forceRefresh = true)
         }
 
         return response
@@ -47,7 +41,7 @@ class TokenInterceptor @Inject constructor(
 
         val newRequest = if (token != null) {
             originalRequest.newBuilder()
-                .header("Authorization", "Bearer $token")
+                .header(AUTHORIZATION, "Bearer $token")
                 .build()
         } else {
             originalRequest
@@ -58,5 +52,6 @@ class TokenInterceptor @Inject constructor(
 
     companion object {
         private const val TAG = "TokenInterceptor"
+        private const val AUTHORIZATION = "Authorization"
     }
 }

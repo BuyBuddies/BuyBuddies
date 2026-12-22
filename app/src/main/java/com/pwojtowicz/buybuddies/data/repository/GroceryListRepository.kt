@@ -64,7 +64,7 @@ class GroceryListRepository @Inject constructor(
     }
 
     suspend fun createGroceryList(groceryList: GroceryList): String {
-        Log.i(TAG, "Creating new grocery list: ${groceryList.name}")
+        Log.i(TAG, "Creating new grocery list")
 
         try {
             validateGroceryList(groceryList)?.let { throw it }
@@ -104,7 +104,7 @@ class GroceryListRepository @Inject constructor(
     }
 
     suspend fun addMember(listId: String, listName: String, email: String) {
-        Log.i(TAG, "Adding member $email to list $listName")
+        Log.i(TAG, "Adding member to list $listId")
         if (guestModeManager.isGuestMode()) throw IllegalStateException("Member management not available in guest mode")
 
         try {
@@ -120,7 +120,7 @@ class GroceryListRepository @Inject constructor(
     }
 
     suspend fun updateListName(listId: String, newName: String) {
-        Log.i(TAG, "Updating list name for $listId to: $newName")
+        Log.i(TAG, "Updating list name for $listId")
         if (newName.isBlank()) throw IllegalArgumentException("List name cannot be empty")
 
         try {
@@ -155,7 +155,7 @@ class GroceryListRepository @Inject constructor(
     }
 
     suspend fun removeMember(listId: String, email: String) {
-        Log.i(TAG, "Removing member $email from list $listId")
+        Log.i(TAG, "Removing member from list $listId")
         if (guestModeManager.isGuestMode()) throw IllegalStateException("Member management not available in guest mode")
 
         try {
@@ -200,13 +200,13 @@ class GroceryListRepository @Inject constructor(
         } else {
             userId
         }
-        Log.d(TAG, "Getting grocery lists for user: $effectiveUserId")
+        Log.d(TAG, "Getting grocery lists for current user")
         return groceryListDao.getListsForUser(effectiveUserId)
     }
 
     suspend fun migrateGuestDataToAuthenticatedUser(authenticatedUserId: String) {
         val guestUserId = guestModeManager.getCurrentGuestUserId() ?: return
-        Log.i(TAG, "Migrating lists from guest $guestUserId to $authenticatedUserId")
+        Log.i(TAG, "Migrating guest lists to signed-in user")
 
         val guestLists = groceryListDao.getByOwnerId(guestUserId).first()
         if (guestLists.isEmpty()) return
@@ -231,9 +231,9 @@ class GroceryListRepository @Inject constructor(
                         syncStatus = com.pwojtowicz.buybuddies.data.enums.SyncStatus.SYNCED
                     )
                 )
-                Log.d(TAG, "Migrated list '${guestList.name}' → ${createdList.id}")
+                Log.d(TAG, "Migrated list ${createdList.id}")
             } catch (e: Exception) {
-                Log.e(TAG, "Error migrating list '${guestList.name}'", e)
+                Log.e(TAG, "Error migrating list ${guestList.id}", e)
             }
         }
         Log.i(TAG, "Migration complete")
